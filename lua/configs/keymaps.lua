@@ -46,7 +46,7 @@ K("n", "<A-H>", ":vertical resize -2<CR>", { desc = "Make window right" })
 
 K("n", "<leader>tt", ":belowright split | resize 10 | terminal<CR>", { desc = "[T]iny [T]erminal", silent = true })
 
--- Toggle background transparency (Transparent UI <-> Solid Dracula)
+-- Toggle background transparency (Transparent UI <-> Solid Colorscheme)
 local function toggle_transparency()
     local ok, transparent = pcall(require, "transparent")
     if ok then
@@ -54,7 +54,7 @@ local function toggle_transparency()
         if vim.g.transparent_enabled then
             vim.notify("✨ Background: Transparent (Wallpaper visible)", vim.log.levels.INFO, { title = "Neovim Transparency" })
         else
-            vim.notify("🎨 Background: Solid (Dracula default)", vim.log.levels.INFO, { title = "Neovim Transparency" })
+            vim.notify("🎨 Background: Solid (Theme default)", vim.log.levels.INFO, { title = "Neovim Transparency" })
         end
     else
         vim.notify("transparent.nvim not loaded", vim.log.levels.WARN)

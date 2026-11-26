@@ -13,7 +13,7 @@ return {
   config = function()
     require("lualine").setup({
       options = {
-        theme = "dracula", -- matches plugins/colorscheme.lua
+        theme = "auto", -- automatically matches active colorscheme (plugins/colorscheme.lua)
         component_separators = { left = "│", right = "│" },
         section_separators = { left = "", right = "" },
         -- globalstatus was OFF for a reason: with laststatus=3 (one shared

@@ -115,7 +115,9 @@ return {
           local function get_python()
             local candidates = {
               vim.fn.getcwd() .. "/.venv/bin/python",
+              vim.fn.expand("~/.calone/Calone-AI-Service/.venv/bin/python"),
               vim.fn.getcwd() .. "/env/bin/python",
+              vim.fn.expand("~/.calone/fcalone/env/bin/python"),
               vim.fn.getcwd() .. "/../env/bin/python",
             }
             for _, p in ipairs(candidates) do
@@ -131,6 +133,7 @@ return {
               name = "Attach to FastAPI (Port 5679)",
               connect = { host = "127.0.0.1", port = 5679 },
               justMyCode = false,
+              subProcess = true,
             },
             {
               type = "python",
@@ -138,8 +141,9 @@ return {
               name = "Attach to Frappe (Port 5678)",
               connect = { host = "127.0.0.1", port = 5678 },
               justMyCode = false,
+              subProcess = true,
               pathMappings = {
-                { localRoot = vim.fn.expand("~/calone/BACKEND"), remoteRoot = vim.fn.expand("~/calone/BACKEND") },
+                { localRoot = vim.fn.expand("~/.calone/fcalone"), remoteRoot = vim.fn.expand("~/.calone/fcalone") },
               },
             },
             {

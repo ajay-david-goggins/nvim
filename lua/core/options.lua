@@ -43,9 +43,9 @@ opt.smartindent = true
 opt.breakindent = true
 
 -- Timing & Responsiveness
-opt.timeoutlen = 300
-opt.updatetime = 250
-opt.ttimeoutlen = 10
+opt.timeoutlen = 100
+opt.updatetime = 200
+opt.ttimeoutlen = 8
 
 -- Search
 opt.hlsearch = true

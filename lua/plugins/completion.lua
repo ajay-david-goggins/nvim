@@ -1,13 +1,9 @@
--- Replaces nvim-cmp + 6 cmp-* dependencies + LuaSnip glue (~150 lines before)
--- with one Rust-backed engine. Uses "super-tab" keymap preset for <Tab>
--- completion and navigation.
 return {
   "saghen/blink.cmp",
-  event = "InsertEnter",
+  event = { "InsertEnter", "CmdlineEnter" },
   version = "1.*",
   dependencies = {
     "rafamadriz/friendly-snippets",
-    "kristijanhusak/vim-dadbod-completion",
   },
   opts = {
     keymap = { preset = "super-tab" },

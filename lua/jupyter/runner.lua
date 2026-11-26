@@ -21,10 +21,17 @@ local state = {
   is_ipython = false,
 }
 
----Check if Molten plugin is installed and available
+---Check if Molten remote plugin is actually registered and usable
 ---@return boolean
 local function has_molten()
-  return vim.fn.exists(":MoltenInit") == 2
+  if vim.fn.exists("*MoltenRunningKernels") == 1 then
+    return true
+  end
+  local ok_lazy, lazy = pcall(require, "lazy")
+  if ok_lazy then
+    pcall(lazy.load, { plugins = { "molten-nvim" } })
+  end
+  return vim.fn.exists("*MoltenRunningKernels") == 1
 end
 
 ---Ensure a Molten kernel is initialized for the current buffer
@@ -161,7 +168,7 @@ local function ensure_repl(focus)
     vim.api.nvim_set_current_win(cur_win)
   end
 
-  return state.repl_job
+  return state.repl_job, true
 end
 
 ---Send code block directly to terminal REPL (fallback)
@@ -179,18 +186,38 @@ function M.send_to_repl(code)
     return
   end
 
-  local job_id = ensure_repl(false)
+  local job_id, freshly_spawned = ensure_repl(false)
   if not job_id then
     return
   end
 
-  -- Use clean bracketed paste mode (NO %cpaste -q spam in REPL)
-  local payload = "\27[200~" .. code .. "\27[201~\n"
-  vim.api.nvim_chan_send(job_id, payload)
+  local function dispatch()
+    if not is_repl_alive() then
+      return
+    end
+    local payload
+    if state.is_ipython then
+      -- IPython supports bracketed paste cleanly without %cpaste noise
+      payload = "\27[200~" .. code .. "\27[201~\n"
+    else
+      -- Standard python3 REPL compiles single statements per newline; ensure trailing blank line after indented blocks
+      payload = code:gsub("\r\n", "\n") .. "\n"
+      if code:find("\n%s+") then
+        payload = payload .. "\n"
+      end
+    end
+    vim.api.nvim_chan_send(job_id, payload)
 
-  if state.repl_win and vim.api.nvim_win_is_valid(state.repl_win) and state.repl_buf and vim.api.nvim_buf_is_valid(state.repl_buf) then
-    local line_count = vim.api.nvim_buf_line_count(state.repl_buf)
-    pcall(vim.api.nvim_win_set_cursor, state.repl_win, { line_count, 0 })
+    if state.repl_win and vim.api.nvim_win_is_valid(state.repl_win) and state.repl_buf and vim.api.nvim_buf_is_valid(state.repl_buf) then
+      local line_count = vim.api.nvim_buf_line_count(state.repl_buf)
+      pcall(vim.api.nvim_win_set_cursor, state.repl_win, { line_count, 0 })
+    end
+  end
+
+  if freshly_spawned then
+    vim.defer_fn(dispatch, 200)
+  else
+    dispatch()
   end
 end
 

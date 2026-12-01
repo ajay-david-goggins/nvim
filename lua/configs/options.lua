@@ -31,7 +31,7 @@ vim.opt.cursorline = true
 vim.opt.cursorcolumn = true
 
 -- Fucking execution Timing
-vim.opt.timeoutlen = 300 -- for keymap execution time out limit in 0.3 sec
+vim.opt.timeoutlen = 100 -- for keymap execution time out limit in 0.3 sec
 vim.opt.updatetime = 250 -- this is responsible for showing error like git or backup file does
 vim.opt.ttimeoutlen = 10 -- this is terminal time out lenth execute <Esc> <Tab> immediately
 

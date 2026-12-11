@@ -112,8 +112,9 @@ Leader key: **`<Space>`**
 | Keybinding | Mode | Description |
 | :--- | :---: | :--- |
 | `<Esc>` | `n` | Clear search highlights (`:nohlsearch`) |
-| `<Esc><Esc>` / `<C-[><C-[>` | `t` | Exit terminal mode to normal mode |
+| `<C-q>` / `<Esc><Esc>` / `<C-[><C-[>` | `t` | Exit terminal mode to normal mode (`<C-q>` avoids sending Esc) |
 | `<C-h>` / `<C-j>` / `<C-k>` / `<C-l>` | `n` | Focus window left / down / up / right |
+| `<C-w>h` / `<C-w>j` / `<C-w>k` / `<C-w>l` | `n`, `t` | Focus window left / down / up / right (works from terminal mode too) |
 | `<leader>wv` | `n` | Split window vertically (`:vsplit`) |
 | `<leader>wh` | `n` | Split window horizontally (`:split`) |
 | `<leader>zi` | `n` | Zoom in / maximize active window (`<C-w>_<C-w>\|`) |

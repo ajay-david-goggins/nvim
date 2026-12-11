@@ -3,15 +3,24 @@ vim.g.leader = " "
 vim.g.mapleader = " "
 
 K("n", "<Esc>", "<CMD>nohlsearch<CR>", { desc = "Remove search highlights" })
+K("t", "<C-q>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 K("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 K("t", "<C-[><C-[>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 K("t", "<C-[><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 K("t", "<Esc><C-[>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
-K("n", "<C-h>", "<C-w><C-h>", { desc = "Move focus to the left window" })
-K("n", "<C-l>", "<C-w><C-l>", { desc = "Move focus to the right window" })
-K("n", "<C-j>", "<C-w><C-j>", { desc = "Move focus to the lower window" })
-K("n", "<C-k>", "<C-w><C-k>", { desc = "Move focus to the upper window" })
+-- Window navigation (Normal mode: <C-hjkl> + built-in <C-w>hjkl; Terminal mode: <C-w>hjkl)
+local win_dirs = {
+    { key = "h", dir = "left" },
+    { key = "l", dir = "right" },
+    { key = "j", dir = "lower" },
+    { key = "k", dir = "upper" },
+}
+for _, w in ipairs(win_dirs) do
+    K("n", "<C-" .. w.key .. ">", "<C-w><C-" .. w.key .. ">", { desc = "Move focus to the " .. w.dir .. " window" })
+    K("t", "<C-w>" .. w.key, "<C-\\><C-n><C-w>" .. w.key, { desc = "Move focus to the " .. w.dir .. " window" })
+    K("t", "<C-w><C-" .. w.key .. ">", "<C-\\><C-n><C-w>" .. w.key, { desc = "Move focus to the " .. w.dir .. " window" })
+end
 
 K("n", "<leader>zi", "<C-w>_<C-w>|", { desc = "[Z]oom [i]n current buffer" })
 K("n", "<leader>zo", "<C-w>=", { desc = "[Z]oom [O]ut current buffer" })

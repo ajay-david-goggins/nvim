@@ -34,6 +34,11 @@ return {
       },
       exclude_groups = {
         "CursorLine",
+        "TelescopeSelection",
+        "TelescopeSelectionCaret",
+        "TelescopeMultiSelection",
+        "TelescopePreviewLine",
+        "TelescopePreviewMatch",
       },
     })
 

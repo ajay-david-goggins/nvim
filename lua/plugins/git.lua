@@ -140,7 +140,6 @@ return {
         end,
         desc = "[G]it [A]dd+Commit+[P]ush (auto)",
       },
-      { "<leader>glg", "<Cmd>Git log --oneline<CR>", desc = "[G]it [L]o[G] (oneline)" },
       { "<leader>gbl", "<Cmd>Git blame<CR>", desc = "[G]it [B]lame file" },
       { "<leader>gcb", ":Git checkout -b ", desc = "[G]it [C]reate [B]ranch" },
       { "<leader>gco", ":Git checkout ", desc = "[G]it [C]heck[O]ut" },
@@ -210,9 +209,10 @@ return {
           end
           vim.cmd("DiffviewFileHistory %")
         end,
-        desc = "[G]it [F]ile [L]og (history & side-by-side diff)",
+        desc = "[G]it [F]ile [L]og (history & diff in new tab)",
       },
-      { "<leader>ghl", "<Cmd>DiffviewFileHistory<CR>", desc = "[G]it [H]istory [L]og (branch)" },
+      { "<leader>glg", "<Cmd>DiffviewFileHistory<CR>", desc = "[G]it [L]o[G] (repo history in new tab)" },
+      { "<leader>ghl", "<Cmd>DiffviewFileHistory<CR>", desc = "[G]it [H]istory [L]og (repo history in new tab)" },
       {
         "<leader>gci",
         function()
@@ -258,7 +258,10 @@ return {
               multi_file = { diff_merges = "first-parent" },
             },
           },
-          win_config = { position = "left", width = 42 },
+          win_config = { position = "bottom", height = 16 },
+        },
+        commit_log_panel = {
+          win_config = {},
         },
         hooks = {
           diff_buf_read = function(bufnr)
@@ -274,6 +277,7 @@ return {
             { "n", "<tab>", actions.select_next_entry, { desc = "Open next file diff" } },
             { "n", "<s-tab>", actions.select_prev_entry, { desc = "Open previous file diff" } },
             { "n", "gf", actions.goto_file_edit, { desc = "Jump to file in previous window" } },
+            { "n", "L", actions.open_commit_log, { desc = "Show commit details (author, email, date, msg)" } },
           },
           file_panel = {
             { "n", "q", "<Cmd>DiffviewClose<CR>", { desc = "Close Diffview" } },
@@ -301,6 +305,8 @@ return {
             { "n", "zR", actions.open_all_folds, { desc = "Expand all folds" } },
             { "n", "zM", actions.close_all_folds, { desc = "Collapse all folds" } },
             { "n", "y", actions.copy_hash, { desc = "Copy commit hash" } },
+            { "n", "L", actions.open_commit_log, { desc = "Show full commit details (author, email, date, msg)" } },
+            { "n", "c", actions.open_commit_log, { desc = "Show full commit details (author, email, date, msg)" } },
             { "n", "O", actions.open_in_diffview, { desc = "Open all affected files" } },
             { "n", "<C-d>", actions.open_in_diffview, { desc = "Open all affected files" } },
             { "n", "gf", actions.goto_file_edit, { desc = "Open file in editor" } },

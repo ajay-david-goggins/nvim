@@ -15,7 +15,7 @@ opt.sidescrolloff = 8
 opt.termguicolors = true
 opt.showmode = true
 opt.cursorline = true
-opt.cursorcolumn = false -- avoid expensive full-column redraws
+opt.cursorcolumn = true -- avoid expensive full-column redraws
 opt.conceallevel = 3
 opt.splitbelow = true
 opt.splitright = true
@@ -45,7 +45,7 @@ opt.breakindent = true
 -- Timing & Responsiveness
 opt.timeoutlen = 100
 opt.updatetime = 200
-opt.ttimeoutlen = 8
+opt.ttimeoutlen = 10
 
 -- Search
 opt.hlsearch = true

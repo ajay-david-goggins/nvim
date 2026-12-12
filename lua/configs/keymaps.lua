@@ -9,6 +9,13 @@ K("t", "<C-[><C-[>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 K("t", "<C-[><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 K("t", "<Esc><C-[>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
+-- Insert mode <C-@> (insert previously inserted text and exit to normal mode)
+-- Modern terminals (WSL/Windows Terminal, Kitty, WezTerm, etc.) with CSI u / Kitty
+-- keyboard protocol send <C-S-2>, <C-S-@>, or <C-2> instead of raw NUL (<C-@>).
+K("i", "<C-S-2>", "<C-@>", { desc = "Insert previously inserted text and exit insert mode" })
+K("i", "<C-S-@>", "<C-@>", { desc = "Insert previously inserted text and exit insert mode" })
+K("i", "<C-2>", "<C-@>", { desc = "Insert previously inserted text and exit insert mode" })
+
 -- Window navigation (Normal mode: <C-hjkl> + built-in <C-w>hjkl; Terminal mode: <C-w>hjkl)
 local win_dirs = {
     { key = "h", dir = "left" },

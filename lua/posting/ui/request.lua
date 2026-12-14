@@ -159,11 +159,11 @@ function M.render()
   local body_ft = ""
 
   if st.request_tab == "headers" then
-    table.insert(lines, "  Enabled  Name                     │ Value   (a: add, e: edit K/V, K/V: one, d: del, ^r: toggle)")
+    table.insert(lines, "  Enabled  Name                     │ Value   (a: add, e: edit K/V, K/V: one, d: del, M-r: toggle)")
     table.insert(hls, { row = 2, s = 0, e = -1, hl = "PostingMeta" })
     render_kv_table(lines, hls, req.headers, "No headers. Press 'a' to add a header.")
   elseif st.request_tab == "query" then
-    table.insert(lines, "  Enabled  Parameter                │ Value   (a: add, e: edit K/V, K/V: one, d: del, ^r: toggle)")
+    table.insert(lines, "  Enabled  Parameter                │ Value   (a: add, e: edit K/V, K/V: one, d: del, M-r: toggle)")
     table.insert(hls, { row = 2, s = 0, e = -1, hl = "PostingMeta" })
     render_kv_table(lines, hls, req.params, "No query parameters. Press 'a' to add one.")
   elseif st.request_tab == "path" then

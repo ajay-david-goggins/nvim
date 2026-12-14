@@ -306,6 +306,15 @@ function M.setup_autocmds()
     end,
   })
 
+  vim.api.nvim_create_autocmd("TabLeave", {
+    group = augroup,
+    callback = function()
+      if state.get().is_open then
+        M.close()
+      end
+    end,
+  })
+
   vim.api.nvim_create_autocmd("WinEnter", {
     group = augroup,
     callback = function()

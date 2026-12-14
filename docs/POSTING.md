@@ -18,26 +18,26 @@ A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenb
 
 ## Keyboard Shortcuts
 
-### Window Navigation (Preserved)
-- `Ctrl+H` / `Ctrl+J` / `Ctrl+K` / `Ctrl+L` — Move focus Left / Down / Up / Right between Posting panes, matching your global Neovim keymaps.
+### Window & Standard Keys (Preserved)
+- `Ctrl+W h` / `j` / `k` / `l` — Move focus Left / Down / Up / Right between Posting panes.
+- `Ctrl+H` / `Ctrl+J` in Insert mode — Standard Backspace / Enter (Newline).
 
-### Global Posting Shortcuts (Inside Posting TUI)
+### Global Posting Shortcuts (Normal, Insert, & Visual modes inside Posting)
 | Shortcut | Action |
 | :--- | :--- |
 | `Alt+J` / `Alt+Enter` / `F5` | Send HTTP request |
-| `Esc` | Cancel in-flight request |
-| `Ctrl+S` | Save active request as `.posting.yaml` |
-| `Ctrl+N` | Open new request tab |
-| `Ctrl+W` | Close active request tab |
-| `gt` / `gT` | Next / Previous request tab |
-| `Ctrl+O` | **Jump Mode** — overlay single-letter focus badges (`S`, `L`, `M`, `Q`–`U`, `A`/`D`/`F`/`G`) |
-| `Ctrl+P` | **Command Palette** — switch layout (`stacked` / `side_by_side`), import/export, Postman tools |
-| `Alt+H` | Toggle Collection Sidebar |
-| `Alt+L` | Focus URL Bar |
-| `Ctrl+T` | Open **searchable** HTTP Method picker |
+| `Esc` | Cancel in-flight request (Normal) |
+| `Alt+S` | Save active request as `.posting.yaml` |
+| `Alt+N` / `Alt+W` | Open new request tab / Close active request tab |
+| `gt` / `gT` | Next / Previous request tab (Normal) |
+| `Alt+O` | **Jump Mode** — overlay single-letter focus badges (`S`, `L`, `M`, `Q`–`U`, `A`/`D`/`F`/`G`) |
+| `Alt+P` | **Command Palette** — switch layout (`stacked` / `side_by_side`), import/export, Postman tools |
+| `Alt+H` / `Alt+L` | Toggle Collection Sidebar / Focus URL Bar |
+| `Alt+T` | Open **searchable** HTTP Method picker |
+| `Alt+[` / `Alt+]` | Previous / Next sub-tab (works in Normal, Insert, & Visual) |
 | `Alt+Z` / `<leader>zi` / `<leader>zo` | Expand / Zoom in / Zoom out active panel |
-| `Ctrl+Shift+V` | Variables Manager (add/delete/reveal session & env variables) |
-| `F3` / `F4` | Open Body in Pager / Neovim split (`$EDITOR`) |
+| `Alt+V` | Variables Manager (add/delete/reveal session & env variables) |
+| `F3` / `F4` | Open Body in Floating Pager / Floating Editor |
 | `F1` | Show Help & Shortcuts modal |
 
 ### Sidebar (`Requests` & `History`)
@@ -51,7 +51,7 @@ A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenb
 - `a` — Add row (opens a **searchable header picker** on `Headers` where you can filter or type a custom name)
 - `e` / `<CR>` — Edit **both Key and Value** (or toggle option)
 - `K` / `V` — Edit **Key only** / **Value only**
-- `d` / `Ctrl+R` — Delete row / Enable-Disable row
+- `d` / `Alt+R` — Delete row / Enable-Disable row
 - `m` / `t` — Cycle Body mode (`none`/`raw`/`form`/`urlencoded`) or Auth type / Body `Content-Type`
 
 ### Response Panel (`Body`, `Headers`, `Cookies`, `Trace`)

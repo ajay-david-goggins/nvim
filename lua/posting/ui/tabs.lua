@@ -54,7 +54,7 @@ function M.render()
     end
   end
 
-  table.insert(parts, "  [+ ^n]")
+  table.insert(parts, "  [+ M-n]")
   local line = table.concat(parts, "")
 
   vim.bo[bufnr].modifiable = true

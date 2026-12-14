@@ -30,6 +30,7 @@ local import_export = require("posting.core.import_export")
 local M = {}
 
 local actions = {}
+local prev_win = nil
 
 local function refresh_tree_and_history()
   local st = state.get()
@@ -256,12 +257,32 @@ function actions.open_pager()
     vim.notify("Body is empty", vim.log.levels.INFO, { title = "Posting" })
     return
   end
-  local tmp = vim.fn.tempname()
-  vim.fn.writefile(vim.split(text, "\n", { plain = true }), tmp)
-  vim.cmd("tabnew " .. vim.fn.fnameescape(tmp))
-  vim.bo.buftype = "nofile"
-  vim.bo.bufhidden = "wipe"
-  vim.bo.modifiable = false
+  local W, H = vim.o.columns, vim.o.lines
+  local pw, ph = math.max(40, W - 8), math.max(12, H - 6)
+  local buf = layout.create_scratch_buf("pager", false)
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n", { plain = true }))
+  vim.bo[buf].modifiable = false
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = math.floor((H - ph) / 2),
+    col = math.floor((W - pw) / 2),
+    width = pw,
+    height = ph,
+    style = "minimal",
+    border = "rounded",
+    title = " Pager (q / Esc to close) ",
+    title_pos = "left",
+    zindex = 85,
+  })
+  vim.wo[win].winhighlight = "Normal:PostingNormal,NormalFloat:PostingNormal,FloatBorder:PostingPaletteBorder"
+  local function close()
+    if vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+  end
+  vim.keymap.set("n", "q", close, { buffer = buf, silent = true, nowait = true })
+  vim.keymap.set("n", "<Esc>", close, { buffer = buf, silent = true, nowait = true })
 end
 
 function actions.open_editor()
@@ -269,23 +290,41 @@ function actions.open_editor()
   local is_resp = (state.get().focused_pane == "response")
   local text = is_resp and (req.response and tostring(req.response.raw_body or req.response.body or "") or "")
     or tostring(req.body.raw or "")
+  local W, H = vim.o.columns, vim.o.lines
+  local pw, ph = math.max(40, W - 8), math.max(12, H - 6)
   local buf = layout.create_scratch_buf("editor", not is_resp)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n", { plain = true }))
-  vim.cmd("belowright split")
-  vim.api.nvim_win_set_buf(0, buf)
-  if not is_resp then
-    vim.api.nvim_create_autocmd("BufWipeout", {
-      buffer = buf,
-      once = true,
-      callback = function()
-        if vim.api.nvim_buf_is_valid(buf) then
-          req.body.raw = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-          req.dirty = true
-          vim.schedule(M.render_all)
-        end
-      end,
-    })
+  if is_resp then
+    vim.bo[buf].modifiable = false
   end
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = math.floor((H - ph) / 2),
+    col = math.floor((W - pw) / 2),
+    width = pw,
+    height = ph,
+    style = "minimal",
+    border = "rounded",
+    title = is_resp and " Response Viewer (q to close) " or " Body Editor (q / Esc in Normal to save & close) ",
+    title_pos = "left",
+    zindex = 85,
+  })
+  vim.wo[win].winhighlight = "Normal:PostingNormal,NormalFloat:PostingNormal,FloatBorder:PostingPaletteBorder"
+  if req.body and req.body.content_type and req.body.content_type:find("json") then
+    pcall(vim.treesitter.start, buf, "json")
+  end
+  local function close_and_sync()
+    if not is_resp and vim.api.nvim_buf_is_valid(buf) then
+      req.body.raw = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+      req.dirty = true
+    end
+    if vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    vim.schedule(M.render_all)
+  end
+  vim.keymap.set("n", "q", close_and_sync, { buffer = buf, silent = true, nowait = true })
+  vim.keymap.set("n", "<Esc>", close_and_sync, { buffer = buf, silent = true, nowait = true })
 end
 
 -- Sidebar actions
@@ -422,6 +461,15 @@ end
 -- Request panel actions
 function actions.cycle_request_tab(delta)
   request_ui.cycle_tab(delta)
+  M.render_all()
+end
+
+function actions.cycle_active_subtab(delta)
+  if state.get().focused_pane == "response" then
+    response_ui.cycle_tab(delta)
+  else
+    request_ui.cycle_tab(delta)
+  end
   M.render_all()
 end
 
@@ -728,8 +776,8 @@ function actions.command_palette()
     { label = "View: toggle collection sidebar", key = "Alt+H", run = actions.toggle_sidebar },
     { label = "View: expand/restore panel", key = "Alt+Z", run = actions.expand_panel },
     { label = "Request: send", key = "Alt+J", run = actions.send_request },
-    { label = "Request: save (.posting.yaml)", key = "Ctrl+S", run = actions.save_request },
-    { label = "Request: new tab", key = "Ctrl+N", run = actions.new_request },
+    { label = "Request: save (.posting.yaml)", key = "Alt+S", run = actions.save_request },
+    { label = "Request: new tab", key = "Alt+N", run = actions.new_request },
     { label = "Request: copy as cURL", run = function()
       local cmd = import_export.to_curl(state.active_request(), get_resolved_vars())
       vim.fn.setreg("+", cmd)
@@ -739,7 +787,7 @@ function actions.command_palette()
     { label = "Environment: select environment", run = function()
       dialogs.select_environment(M.render_all)
     end },
-    { label = "Variables: open manager", key = "Ctrl+Shift+V", run = actions.show_variables },
+    { label = "Variables: open manager", key = "Alt+V", run = actions.show_variables },
     { label = "Postman: open Collection picker", run = function()
       local ok, pm = pcall(require, "postman")
       if ok then
@@ -822,6 +870,11 @@ function M.open()
     return
   end
 
+  if vim.api.nvim_get_mode().mode:sub(1, 1) == "i" then
+    vim.cmd("stopinsert")
+  end
+  prev_win = vim.api.nvim_get_current_win()
+
   highlights.setup()
   state.init()
   history.load()
@@ -858,6 +911,10 @@ end
 
 function M.close()
   layout.close()
+  if prev_win and vim.api.nvim_win_is_valid(prev_win) then
+    pcall(vim.api.nvim_set_current_win, prev_win)
+  end
+  prev_win = nil
 end
 
 function M.toggle()

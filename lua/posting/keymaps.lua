@@ -1,6 +1,7 @@
 -- =============================================================================
 -- lua/posting/keymaps.lua
--- Posting keyboard shortcuts (preserving global <C-h/j/k/l> window nav)
+-- Alt-based Posting shortcuts across Normal/Insert/Visual modes
+-- Preserves <C-w>h/j/k/l window nav, <C-h> backspace, <C-j> newline, <leader>zi/zo
 -- =============================================================================
 
 local layout = require("posting.ui.layout")
@@ -19,33 +20,53 @@ local function map(bufnr, modes, lhs, rhs, desc)
   })
 end
 
-local function bind_global_posting_keys(bufnr, actions)
-  -- Send request (Alt+J / Alt+Enter / F5 — preserves <C-j> window-down)
-  for _, key in ipairs({ "<M-j>", "<M-CR>", "<F5>" }) do
-    map(bufnr, { "n", "i" }, key, actions.send_request, "Send request")
+--- Wrap an action so it cleanly leaves Insert/Visual mode before running
+local function safe_action(fn)
+  return function()
+    local m = vim.api.nvim_get_mode().mode
+    if m:sub(1, 1) == "i" then
+      vim.cmd("stopinsert")
+    elseif m == "v" or m == "V" or m == "\22" then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
+    end
+    vim.schedule(fn)
   end
-  -- Workspace & Navigation (Alt+H / Alt+L preserve <C-h> / <C-l> window nav)
-  map(bufnr, { "n", "i" }, "<M-h>", actions.toggle_sidebar, "Toggle sidebar")
-  map(bufnr, { "n", "i" }, "<M-l>", actions.focus_url, "Focus URL bar")
-  map(bufnr, { "n", "i" }, "<M-z>", actions.expand_panel, "Expand/restore panel")
+end
+
+local function bind_global_posting_keys(bufnr, actions)
+  local all_modes = { "n", "i", "v" }
+
+  -- Send request
+  for _, key in ipairs({ "<M-j>", "<M-CR>", "<F5>" }) do
+    map(bufnr, all_modes, key, safe_action(actions.send_request), "Send request")
+  end
+
+  -- Alt-based workspace & navigation (works in Normal, Insert, Visual)
+  map(bufnr, all_modes, "<M-o>", safe_action(actions.jump_mode), "Jump mode")
+  map(bufnr, all_modes, "<M-p>", safe_action(actions.command_palette), "Command palette")
+  map(bufnr, all_modes, "<M-h>", safe_action(actions.toggle_sidebar), "Toggle sidebar")
+  map(bufnr, all_modes, "<M-l>", safe_action(actions.focus_url), "Focus URL bar")
+  map(bufnr, all_modes, "<M-t>", safe_action(actions.select_method), "Searchable HTTP method picker")
+  map(bufnr, all_modes, "<M-s>", safe_action(actions.save_request), "Save request")
+  map(bufnr, all_modes, "<M-n>", safe_action(actions.new_request), "New request")
+  map(bufnr, all_modes, "<M-w>", safe_action(actions.close_tab), "Close request tab")
+  map(bufnr, all_modes, "<M-v>", safe_action(actions.show_variables), "Variables manager")
+  map(bufnr, all_modes, "<M-z>", safe_action(actions.expand_panel), "Expand/restore panel")
+  map(bufnr, all_modes, "<F1>", safe_action(actions.show_help), "Help / Shortcuts")
+
+  -- Tab & sub-tab navigation across all modes
+  map(bufnr, all_modes, "<M-[>", safe_action(function() actions.cycle_active_subtab(-1) end), "Previous sub-tab")
+  map(bufnr, all_modes, "<M-]>", safe_action(function() actions.cycle_active_subtab(1) end), "Next sub-tab")
+
+  -- Normal-mode tab & zoom & external tools
+  map(bufnr, "n", "gt", function() actions.cycle_tab(1) end, "Next request tab")
+  map(bufnr, "n", "gT", function() actions.cycle_tab(-1) end, "Previous request tab")
   map(bufnr, "n", "<leader>zi", actions.zoom_in, "Zoom in active Posting panel")
   map(bufnr, "n", "<leader>zo", actions.zoom_out, "Zoom out / restore Posting layout")
-
-  -- Non-conflicting Posting shortcuts
-  map(bufnr, { "n", "i" }, "<C-s>", actions.save_request, "Save request")
-  map(bufnr, { "n", "i" }, "<C-n>", actions.new_request, "New request")
-  map(bufnr, { "n" }, "<C-w>", actions.close_tab, "Close request tab")
-  map(bufnr, { "n" }, "gt", function() actions.cycle_tab(1) end, "Next request tab")
-  map(bufnr, { "n" }, "gT", function() actions.cycle_tab(-1) end, "Previous request tab")
-  map(bufnr, { "n", "i" }, "<C-o>", actions.jump_mode, "Jump mode")
-  map(bufnr, { "n", "i" }, "<C-p>", actions.command_palette, "Command palette")
-  map(bufnr, { "n", "i" }, "<C-t>", actions.select_method, "Searchable HTTP method picker")
-  map(bufnr, { "n", "i" }, "<C-S-v>", actions.show_variables, "Variables manager")
-  map(bufnr, { "n", "i" }, "<F1>", actions.show_help, "Help / Shortcuts")
-  map(bufnr, { "n" }, "<F3>", actions.open_pager, "Open body in pager")
-  map(bufnr, { "n" }, "<F4>", actions.open_editor, "Open body in Neovim split")
-  map(bufnr, { "n" }, "<Esc>", actions.cancel_request, "Cancel in-flight request")
-  map(bufnr, { "n" }, "q", actions.quit, "Quit Posting")
+  map(bufnr, "n", "<F3>", actions.open_pager, "Open body in floating pager")
+  map(bufnr, "n", "<F4>", actions.open_editor, "Open body in floating editor")
+  map(bufnr, "n", "<Esc>", actions.cancel_request, "Cancel in-flight request")
+  map(bufnr, "n", "q", actions.quit, "Quit Posting")
 end
 
 ---@param actions table
@@ -74,7 +95,7 @@ function M.attach_all(actions)
 
   -- URL bar-specific
   if url_buf then
-    map(url_buf, { "n", "i" }, "<CR>", actions.send_request, "Send request")
+    map(url_buf, { "n", "i" }, "<CR>", safe_action(actions.send_request), "Send request")
     map(url_buf, "n", "m", actions.select_method, "Select HTTP method")
   end
 
@@ -89,7 +110,7 @@ function M.attach_all(actions)
     map(req_buf, "n", "K", actions.request_edit_key, "Edit Key only")
     map(req_buf, "n", "V", actions.request_edit_value, "Edit Value only")
     map(req_buf, "n", "d", actions.request_delete_row, "Delete row")
-    map(req_buf, "n", "<C-r>", actions.request_toggle_row, "Toggle row enabled")
+    map(req_buf, { "n", "i" }, "<M-r>", safe_action(actions.request_toggle_row), "Toggle row enabled")
     map(req_buf, "n", "m", actions.request_cycle_mode, "Cycle Body mode / Auth type")
     map(req_buf, "n", "t", actions.request_cycle_content_type, "Cycle Body Content-Type")
   end

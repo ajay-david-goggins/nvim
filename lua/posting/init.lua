@@ -439,6 +439,28 @@ local function target_kv_list()
   return nil
 end
 
+function actions.request_insert_or_edit()
+  local st = state.get()
+  local req = state.active_request()
+  if st.request_tab == "body" and req.body.mode == "none" then
+    req.body.mode = "raw"
+    req.dirty = true
+    M.render_all()
+    local winid = layout.get_win("request")
+    if winid and vim.api.nvim_win_is_valid(winid) then
+      pcall(vim.api.nvim_win_set_cursor, winid, { 4, 0 })
+      vim.cmd("startinsert")
+    end
+    return
+  end
+  local info = request_ui.get_cursor_row_info()
+  if info then
+    actions.request_edit_row()
+  else
+    actions.request_add_row()
+  end
+end
+
 function actions.request_add_row()
   local st = state.get()
   local list = target_kv_list()

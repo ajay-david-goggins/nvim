@@ -990,6 +990,7 @@ function M.open()
   end
   prev_win = vim.api.nvim_get_current_win()
 
+  layout.open_isolated_tab()
   highlights.setup()
   state.init()
   history.load()

@@ -464,6 +464,28 @@ function actions.cycle_request_tab(delta)
   M.render_all()
 end
 
+function actions.open_request_tab(tab_id)
+  state.get().request_tab = tab_id
+  M.render_all()
+  layout.focus_pane("request")
+end
+
+function actions.open_response_tab(tab_id)
+  state.get().response_tab = tab_id
+  M.render_all()
+  layout.focus_pane("response")
+end
+
+function actions.select_env()
+  dialogs.select_environment(M.render_all)
+end
+
+function actions.cycle_layout()
+  local st = state.get()
+  st.layout = (st.layout == "stacked") and "side_by_side" or "stacked"
+  M.render_all()
+end
+
 function actions.cycle_active_subtab(delta)
   if state.get().focused_pane == "response" then
     response_ui.cycle_tab(delta)

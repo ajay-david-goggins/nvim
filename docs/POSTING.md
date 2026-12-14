@@ -17,9 +17,11 @@ A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenb
 
 ## Keyboard Shortcuts
 
-### Window & Standard Keys (Preserved)
-- `Ctrl+W h` / `j` / `k` / `l` — Move focus Left / Down / Up / Right between Posting panes.
+### Panel Navigation & Standard Keys
+- `Ctrl+W h` / `l` / `j` / `k` — Focus **Sidebar** / **URL Bar** / **Response** / **Request** (preserving each panel's cursor position).
+- `Ctrl+W w` — Cycle through visible Posting panels.
 - `Ctrl+H` / `Ctrl+J` in Insert mode — Standard Backspace / Enter (Newline).
+- `:q` / `:q!` / `<leader>qq` / `q` — Close Posting completely and restore your previous tab, splits, and cursor.
 
 ### Global Posting Shortcuts (Normal, Insert, & Visual modes inside Posting)
 | Shortcut | Action |

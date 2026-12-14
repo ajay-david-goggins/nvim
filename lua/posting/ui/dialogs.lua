@@ -6,29 +6,10 @@
 local layout = require("posting.ui.layout")
 local state = require("posting.state")
 local palette = require("posting.ui.palette")
+local completion = require("posting.completion")
 local environments = require("posting.core.environments")
 
 local M = {}
-
-local METHODS = { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" }
-
-local COMMON_HEADERS = {
-  "Accept",
-  "Accept-Encoding",
-  "Accept-Language",
-  "Authorization",
-  "Cache-Control",
-  "Content-Type",
-  "Cookie",
-  "If-None-Match",
-  "Origin",
-  "Referer",
-  "User-Agent",
-  "X-API-Key",
-  "X-Correlation-ID",
-  "X-Forwarded-For",
-  "X-Request-ID",
-}
 
 ---@param title string
 ---@param lines string[]
@@ -79,7 +60,7 @@ function M.select_method(on_select)
     title = "HTTP Method (type to filter)",
     width = 42,
     height = 12,
-    items = METHODS,
+    items = completion.HTTP_METHODS,
     on_select = function(choice)
       if choice and on_select then
         on_select(tostring(choice))
@@ -94,10 +75,39 @@ function M.select_header_key(on_select)
     title = "Header Name (type to search or enter custom)",
     width = 56,
     height = 16,
-    items = COMMON_HEADERS,
+    items = completion.get_header_names(),
     allow_custom = true,
     on_select = function(choice)
       if choice and tostring(choice) ~= "" and on_select then
+        local name = tostring(choice)
+        completion.record_custom_header(name)
+        on_select(name)
+      end
+    end,
+  })
+end
+
+---@param header_name string
+---@param default_val? string
+---@param on_select fun(val: string)
+function M.select_header_value(header_name, default_val, on_select)
+  local suggestions = completion.get_header_values(header_name)
+  if #suggestions == 0 then
+    vim.ui.input({ prompt = "Value for " .. header_name .. ": ", default = default_val or "" }, function(v)
+      if v ~= nil and on_select then
+        on_select(v)
+      end
+    end)
+    return
+  end
+  palette.pick({
+    title = header_name .. " Value (pick or type custom)",
+    width = 56,
+    height = 14,
+    items = suggestions,
+    allow_custom = true,
+    on_select = function(choice)
+      if choice ~= nil and on_select then
         on_select(tostring(choice))
       end
     end,
@@ -208,9 +218,11 @@ function M.show_help()
   local lines = {
     "  POSTING KEYBOARD SHORTCUTS (F1)",
     string.rep("─", 62),
-    "  Neovim Window & Editing Keys (Preserved)",
-    "    Ctrl+W h/j/k/l            Move focus Left/Down/Up/Right",
+    "  Posting Panel Navigation & Standard Keys",
+    "    Ctrl+W h / l / j / k      Focus Sidebar / URL / Response / Request",
+    "    Ctrl+W w                  Cycle through visible Posting panels",
     "    Ctrl+H / Ctrl+J (Insert)  Backspace / Enter (Newline)",
+    "    :q / :q! / <leader>qq / q Close Posting completely & restore tab",
     "",
     "  Global / Workspace (work in Normal, Insert, & Visual)",
     "    Alt+J / Alt+Enter / F5    Send HTTP request",

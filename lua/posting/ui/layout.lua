@@ -13,6 +13,9 @@ local wins = {} -- { backdrop, header, tabs, sidebar, url, request, response, fo
 local bufs = {} -- matching buffers
 local augroup = nil
 local on_resize_cb = nil
+local posting_tab = nil
+local anchor_buf = nil
+local prev_tab = nil
 
 local function valid_win(id)
   return id and vim.api.nvim_win_is_valid(id)
@@ -290,6 +293,19 @@ function M.on_resize(cb)
   on_resize_cb = cb
 end
 
+function M.open_isolated_tab()
+  prev_tab = vim.api.nvim_get_current_tabpage()
+  vim.cmd("tabnew")
+  posting_tab = vim.api.nvim_get_current_tabpage()
+  anchor_buf = M.create_scratch_buf("anchor", false)
+  local anchor_win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_buf(anchor_win, anchor_buf)
+  vim.wo[anchor_win].number = false
+  vim.wo[anchor_win].relativenumber = false
+  vim.wo[anchor_win].signcolumn = "no"
+  vim.wo[anchor_win].statusline = " "
+end
+
 function M.setup_autocmds()
   if augroup then
     pcall(vim.api.nvim_del_augroup_by_id, augroup)
@@ -377,6 +393,19 @@ function M.close()
     end
     bufs[k] = nil
   end
+  if posting_tab and vim.api.nvim_tabpage_is_valid(posting_tab) and #vim.api.nvim_list_tabpages() > 1 then
+    local tab_nr = vim.api.nvim_tabpage_get_number(posting_tab)
+    pcall(vim.cmd, tab_nr .. "tabclose!")
+  end
+  posting_tab = nil
+  if anchor_buf and valid_buf(anchor_buf) then
+    pcall(vim.api.nvim_buf_delete, anchor_buf, { force = true })
+  end
+  anchor_buf = nil
+  if prev_tab and vim.api.nvim_tabpage_is_valid(prev_tab) then
+    pcall(vim.api.nvim_set_current_tabpage, prev_tab)
+  end
+  prev_tab = nil
 end
 
 return M

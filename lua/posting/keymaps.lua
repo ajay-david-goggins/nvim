@@ -59,6 +59,7 @@ local function bind_global_posting_keys(bufnr, actions)
   map(bufnr, all_modes, "<M-]>", safe_action(function() actions.cycle_active_subtab(1) end), "Next sub-tab")
 
   -- Normal-mode tab & zoom & external tools
+  map(bufnr, "n", "<C-o>", "<Nop>", "Block jumplist back in Posting float")
   map(bufnr, "n", "gt", function() actions.cycle_tab(1) end, "Next request tab")
   map(bufnr, "n", "gT", function() actions.cycle_tab(-1) end, "Previous request tab")
   map(bufnr, "n", "<leader>zi", actions.zoom_in, "Zoom in active Posting panel")

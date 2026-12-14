@@ -4,6 +4,7 @@
 -- =============================================================================
 
 local layout = require("posting.ui.layout")
+local completion = require("posting.completion")
 
 local M = {}
 
@@ -49,12 +50,7 @@ function M.pick(opts)
   vim.wo[list_win].winhighlight = "Normal:PostingNormal,NormalFloat:PostingNormal,FloatBorder:PostingPaletteBorder,CursorLine:PostingTreeSelected"
   vim.wo[list_win].cursorline = true
 
-  local ok_cmp, cmp = pcall(require, "cmp")
-  if ok_cmp and cmp and cmp.setup and cmp.setup.buffer then
-    vim.api.nvim_buf_call(input_buf, function()
-      pcall(cmp.setup.buffer, { enabled = false })
-    end)
-  end
+  completion.attach_buffer(input_buf, false)
 
   local all_items = opts.items or {}
   local filtered = {}

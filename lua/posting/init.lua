@@ -551,25 +551,28 @@ function actions.request_add_row()
   if not list then
     return
   end
-  local function prompt_val(k)
-    vim.ui.input({ prompt = "Value for " .. k .. ": " }, function(v)
-      if v == nil then
-        return
-      end
-      table.insert(list, { name = k, value = v, enabled = true })
-      state.active_request().dirty = true
-      M.render_all()
-    end)
+  local function finish_add(k, v)
+    table.insert(list, { name = k, value = v, enabled = true })
+    state.active_request().dirty = true
+    M.render_all()
   end
 
   if st.request_tab == "headers" then
-    dialogs.select_header_key(prompt_val)
+    dialogs.select_header_key(function(k)
+      dialogs.select_header_value(k, "", function(v)
+        finish_add(k, v)
+      end)
+    end)
   else
     vim.ui.input({ prompt = "Key / Name: " }, function(k)
       if not k or k == "" then
         return
       end
-      prompt_val(k)
+      vim.ui.input({ prompt = "Value for " .. k .. ": " }, function(v)
+        if v ~= nil then
+          finish_add(k, v)
+        end
+      end)
     end)
   end
 end
@@ -593,7 +596,13 @@ function actions.request_edit_value()
   if not info then
     return
   end
-  if info.kind == "kv" or info.kind == "path" then
+  if info.kind == "kv" and state.get().request_tab == "headers" then
+    dialogs.select_header_value(tostring(info.item.name or ""), tostring(info.item.value or ""), function(v)
+      info.item.value = v
+      state.active_request().dirty = true
+      M.render_all()
+    end)
+  elseif info.kind == "kv" or info.kind == "path" then
     vim.ui.input({ prompt = "Value for " .. tostring(info.item.name) .. ": ", default = info.item.value or "" }, function(v)
       if v ~= nil then
         info.item.value = v
@@ -616,13 +625,21 @@ function actions.request_edit_row()
         return
       end
       info.item.name = k
-      vim.ui.input({ prompt = "Value for " .. k .. ": ", default = tostring(info.item.value or "") }, function(v)
-        if v ~= nil then
+      if state.get().request_tab == "headers" then
+        dialogs.select_header_value(k, tostring(info.item.value or ""), function(v)
           info.item.value = v
           req.dirty = true
           M.render_all()
-        end
-      end)
+        end)
+      else
+        vim.ui.input({ prompt = "Value for " .. k .. ": ", default = tostring(info.item.value or "") }, function(v)
+          if v ~= nil then
+            info.item.value = v
+            req.dirty = true
+            M.render_all()
+          end
+        end)
+      end
     end)
   elseif info.kind == "path" then
     vim.ui.input({ prompt = "Value for " .. tostring(info.item.name) .. ": ", default = info.item.value or "" }, function(v)
@@ -1020,12 +1037,21 @@ function M.open()
   request_ui.attach_body_listener()
   keymaps.attach_all(actions)
   layout.on_resize(M.render_all)
+  layout.on_quit(M.close)
   layout.setup_autocmds()
   layout.focus_pane("url")
   footer.render()
 end
 
 function M.close()
+  local st = state.get()
+  for _, tab in ipairs(st.tabs or {}) do
+    if tab.in_flight_id then
+      http.cancel(tab.in_flight_id)
+      tab.in_flight_id = nil
+      tab.in_flight_seq = nil
+    end
+  end
   layout.close()
   if prev_win and vim.api.nvim_win_is_valid(prev_win) then
     pcall(vim.api.nvim_set_current_win, prev_win)

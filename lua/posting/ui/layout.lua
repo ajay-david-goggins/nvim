@@ -6,16 +6,23 @@
 local state = require("posting.state")
 local config = require("posting.config")
 local highlights = require("posting.ui.highlights")
+local completion = require("posting.completion")
 
 local M = {}
 
 local wins = {} -- { backdrop, header, tabs, sidebar, url, request, response, footer }
 local bufs = {} -- matching buffers
+local pane_cursors = {} -- saved { row, col } per pane
 local augroup = nil
 local on_resize_cb = nil
+local on_quit_cb = nil
 local posting_tab = nil
 local anchor_buf = nil
 local prev_tab = nil
+local prev_win = nil
+local prev_cursor = nil
+local is_syncing = false
+local is_closing = false
 
 local function valid_win(id)
   return id and vim.api.nvim_win_is_valid(id)
@@ -36,16 +43,8 @@ function M.create_scratch_buf(name, modifiable)
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].buflisted = false
   vim.bo[bufnr].modifiable = modifiable == true
-  vim.bo[bufnr].complete = ""
-  vim.bo[bufnr].omnifunc = ""
-  vim.b[bufnr].cmp_enabled = false
-  local ok_cmp, cmp = pcall(require, "cmp")
-  if ok_cmp and cmp and cmp.setup and cmp.setup.buffer then
-    vim.api.nvim_buf_call(bufnr, function()
-      pcall(cmp.setup.buffer, { enabled = false })
-    end)
-  end
   pcall(vim.api.nvim_buf_set_name, bufnr, "posting://" .. name .. "/" .. bufnr)
+  completion.attach_buffer(bufnr, name == "url" or name == "request")
   return bufnr
 end
 
@@ -183,6 +182,7 @@ end
 
 ---@param pane_titles? table
 function M.sync_windows(pane_titles)
+  is_syncing = true
   pane_titles = pane_titles or {}
   local st = state.get()
   local geo = M.compute_geometry()
@@ -241,20 +241,99 @@ function M.sync_windows(pane_titles)
     title = pane_titles.response or " Response ",
   })
   apply_win_opts(wins.response, "response", st.focused_pane == "response", pane_titles.response)
+  is_syncing = false
+end
+
+local function save_current_cursor()
+  local cur_win = vim.api.nvim_get_current_win()
+  for _, name in ipairs({ "sidebar", "url", "request", "response" }) do
+    if wins[name] == cur_win and valid_win(cur_win) then
+      local ok, pos = pcall(vim.api.nvim_win_get_cursor, cur_win)
+      if ok then
+        pane_cursors[name] = pos
+      end
+      return
+    end
+  end
+end
+
+local function restore_pane_cursor(pane)
+  local winid = wins[pane]
+  local pos = pane_cursors[pane]
+  if not valid_win(winid) or not pos then
+    return
+  end
+  local bufnr = vim.api.nvim_win_get_buf(winid)
+  if not valid_buf(bufnr) then
+    return
+  end
+  local line_count = vim.api.nvim_buf_line_count(bufnr)
+  local row = math.max(1, math.min(pos[1], line_count))
+  local line_len = #(vim.api.nvim_buf_get_lines(bufnr, row - 1, row, false)[1] or "")
+  local col = math.max(0, math.min(pos[2], line_len))
+  pcall(vim.api.nvim_win_set_cursor, winid, { row, col })
 end
 
 ---@param pane string "sidebar" | "url" | "request" | "response"
 function M.focus_pane(pane)
+  save_current_cursor()
   local st = state.get()
   if not valid_win(wins[pane]) then
-    -- Fallback if sidebar hidden or panel collapsed
-    pane = valid_win(wins.url) and "url" or "request"
+    -- Fallback if sidebar hidden or another panel zoomed
+    for _, fallback in ipairs({ "url", "request", "response", "sidebar" }) do
+      if valid_win(wins[fallback]) then
+        pane = fallback
+        break
+      end
+    end
   end
   st.focused_pane = pane
   if valid_win(wins[pane]) then
     vim.api.nvim_set_current_win(wins[pane])
+    restore_pane_cursor(pane)
   end
   M.update_focus_borders()
+end
+
+local DIR_TO_PANE = {
+  h = "sidebar",
+  l = "url",
+  j = "response",
+  k = "request",
+}
+
+---@param dir string "h" | "j" | "k" | "l"
+function M.navigate_panel(dir)
+  local target = DIR_TO_PANE[dir]
+  if not target then
+    return
+  end
+  if valid_win(wins[target]) then
+    M.focus_pane(target)
+  end
+end
+
+---@param delta integer
+function M.cycle_panel(delta)
+  local order = {}
+  for _, name in ipairs({ "sidebar", "url", "request", "response" }) do
+    if valid_win(wins[name]) then
+      table.insert(order, name)
+    end
+  end
+  if #order <= 1 then
+    return
+  end
+  local cur = state.get().focused_pane
+  local idx = 1
+  for i, name in ipairs(order) do
+    if name == cur then
+      idx = i
+      break
+    end
+  end
+  local next_idx = ((idx - 1 + delta) % #order) + 1
+  M.focus_pane(order[next_idx])
 end
 
 function M.update_focus_borders()
@@ -293,8 +372,16 @@ function M.on_resize(cb)
   on_resize_cb = cb
 end
 
+---@param cb fun()
+function M.on_quit(cb)
+  on_quit_cb = cb
+end
+
 function M.open_isolated_tab()
   prev_tab = vim.api.nvim_get_current_tabpage()
+  prev_win = vim.api.nvim_get_current_win()
+  local ok_cur, cur = pcall(vim.api.nvim_win_get_cursor, prev_win)
+  prev_cursor = ok_cur and cur or nil
   vim.cmd("tabnew")
   posting_tab = vim.api.nvim_get_current_tabpage()
   anchor_buf = M.create_scratch_buf("anchor", false)
@@ -334,8 +421,63 @@ function M.setup_autocmds()
   vim.api.nvim_create_autocmd("TabLeave", {
     group = augroup,
     callback = function()
-      if state.get().is_open then
-        M.close()
+      if state.get().is_open and not is_closing then
+        if on_quit_cb then
+          on_quit_cb()
+        else
+          M.close()
+        end
+      end
+    end,
+  })
+
+  -- Prevent any unrelated buffer from ever replacing a Posting-owned window (e.g. via <C-i> / :b)
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = augroup,
+    callback = function()
+      if not state.get().is_open or is_closing or is_syncing then
+        return
+      end
+      local cur_win = vim.api.nvim_get_current_win()
+      local cur_buf = vim.api.nvim_get_current_buf()
+      for _, name in ipairs({ "sidebar", "url", "request", "response" }) do
+        if wins[name] == cur_win and valid_buf(bufs[name]) and cur_buf ~= bufs[name] then
+          vim.schedule(function()
+            if state.get().is_open and valid_win(cur_win) and valid_buf(bufs[name]) then
+              vim.api.nvim_win_set_buf(cur_win, bufs[name])
+            end
+          end)
+          return
+        end
+      end
+    end,
+  })
+
+  -- Ensure :q / :q! inside any Posting panel cleanly closes the entire Posting TUI
+  vim.api.nvim_create_autocmd("WinClosed", {
+    group = augroup,
+    callback = function(ev)
+      if not state.get().is_open or is_closing or is_syncing then
+        return
+      end
+      local closed_win = tonumber(ev.match)
+      if not closed_win then
+        return
+      end
+      for _, name in ipairs({ "sidebar", "url", "request", "response" }) do
+        if wins[name] == closed_win then
+          wins[name] = nil
+          vim.schedule(function()
+            if state.get().is_open and not is_closing then
+              if on_quit_cb then
+                on_quit_cb()
+              else
+                M.close()
+              end
+            end
+          end)
+          return
+        end
       end
     end,
   })
@@ -376,7 +518,13 @@ function M.setup_autocmds()
 end
 
 function M.close()
+  if is_closing then
+    return
+  end
+  is_closing = true
   state.get().is_open = false
+  pane_cursors = {}
+
   if augroup then
     pcall(vim.api.nvim_del_augroup_by_id, augroup)
     augroup = nil
@@ -405,7 +553,16 @@ function M.close()
   if prev_tab and vim.api.nvim_tabpage_is_valid(prev_tab) then
     pcall(vim.api.nvim_set_current_tabpage, prev_tab)
   end
+  if prev_win and vim.api.nvim_win_is_valid(prev_win) then
+    pcall(vim.api.nvim_set_current_win, prev_win)
+    if prev_cursor then
+      pcall(vim.api.nvim_win_set_cursor, prev_win, prev_cursor)
+    end
+  end
   prev_tab = nil
+  prev_win = nil
+  prev_cursor = nil
+  is_closing = false
 end
 
 return M

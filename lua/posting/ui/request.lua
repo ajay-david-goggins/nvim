@@ -50,9 +50,10 @@ end
 
 function M.attach_body_listener()
   local bufnr = layout.get_buf("request")
-  if not bufnr then
+  if not bufnr or vim.b[bufnr].posting_attached then
     return
   end
+  vim.b[bufnr].posting_attached = true
   vim.api.nvim_buf_attach(bufnr, false, {
     on_lines = function()
       if syncing or not state.get().is_open then

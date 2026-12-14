@@ -33,6 +33,15 @@ function M.create_scratch_buf(name, modifiable)
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].buflisted = false
   vim.bo[bufnr].modifiable = modifiable == true
+  vim.bo[bufnr].complete = ""
+  vim.bo[bufnr].omnifunc = ""
+  vim.b[bufnr].cmp_enabled = false
+  local ok_cmp, cmp = pcall(require, "cmp")
+  if ok_cmp and cmp and cmp.setup and cmp.setup.buffer then
+    vim.api.nvim_buf_call(bufnr, function()
+      pcall(cmp.setup.buffer, { enabled = false })
+    end)
+  end
   pcall(vim.api.nvim_buf_set_name, bufnr, "posting://" .. name .. "/" .. bufnr)
   return bufnr
 end
@@ -336,9 +345,15 @@ function M.setup_autocmds()
       end
       -- Prevent focus from leaking to background file buffers (e.g. .env behind backdrop)
       vim.schedule(function()
-        if state.get().is_open then
-          M.focus_pane(state.get().focused_pane or "url")
+        if not state.get().is_open then
+          return
         end
+        local now_win = vim.api.nvim_get_current_win()
+        local now_cfg = vim.api.nvim_win_get_config(now_win)
+        if now_cfg.relative and now_cfg.relative ~= "" and (now_cfg.zindex or 0) >= 70 then
+          return
+        end
+        M.focus_pane(state.get().focused_pane or "url")
       end)
     end,
   })

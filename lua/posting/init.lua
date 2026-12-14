@@ -787,26 +787,105 @@ function actions.command_palette()
     { label = "Environment: select environment", run = function()
       dialogs.select_environment(M.render_all)
     end },
+    { label = "Environment: create new .env file", run = function()
+      vim.ui.input({ prompt = "Environment name (e.g. staging): " }, function(name)
+        if not name or vim.trim(name) == "" then
+          return
+        end
+        local slug = vim.trim(name):lower():gsub("[^a-z0-9_%-]+", "_")
+        local target = vim.fs.joinpath(st.collection_dir, slug .. ".env")
+        if vim.fn.filereadable(target) == 0 then
+          vim.fn.mkdir(st.collection_dir, "p")
+          vim.fn.writefile({ "# " .. slug .. " environment", "BASE_URL=https://api.example.com" }, target)
+        end
+        st.active_env = slug
+        M.render_all()
+        vim.notify("Created & activated env: " .. slug, vim.log.levels.INFO, { title = "Posting" })
+      end)
+    end },
+    { label = "Environment: edit active .env file", run = function()
+      local files = environments.discover_env_files(st.collection_dir)
+      local target = nil
+      for _, f in ipairs(files) do
+        local n = vim.fn.fnamemodify(f, ":t:r"):gsub("%.postman_environment$", "")
+        if n == st.active_env or (st.active_env == "default" and vim.fs.basename(f) == ".env") then
+          target = f
+          break
+        end
+      end
+      if not target then
+        target = vim.fs.joinpath(st.collection_dir, (st.active_env == "default" and ".env" or (st.active_env .. ".env")))
+        if vim.fn.filereadable(target) == 0 then
+          vim.fn.mkdir(st.collection_dir, "p")
+          vim.fn.writefile({ "# " .. (st.active_env or "default") .. " environment" }, target)
+        end
+      end
+      local W, H = vim.o.columns, vim.o.lines
+      local pw, ph = math.min(72, W - 8), math.min(22, H - 6)
+      local buf = layout.create_scratch_buf("env_editor", true)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.fn.readfile(target))
+      local win = vim.api.nvim_open_win(buf, true, {
+        relative = "editor",
+        row = math.floor((H - ph) / 2),
+        col = math.floor((W - pw) / 2),
+        width = pw,
+        height = ph,
+        style = "minimal",
+        border = "rounded",
+        title = " Env: " .. vim.fs.basename(target) .. " (q / Esc in Normal to save & close) ",
+        title_pos = "left",
+        zindex = 85,
+      })
+      vim.wo[win].winhighlight = "Normal:PostingNormal,NormalFloat:PostingNormal,FloatBorder:PostingPaletteBorder"
+      local function save_close()
+        if vim.api.nvim_buf_is_valid(buf) then
+          vim.fn.writefile(vim.api.nvim_buf_get_lines(buf, 0, -1, false), target)
+        end
+        if vim.api.nvim_win_is_valid(win) then
+          pcall(vim.api.nvim_win_close, win, true)
+        end
+        vim.schedule(M.render_all)
+      end
+      vim.keymap.set("n", "q", save_close, { buffer = buf, silent = true, nowait = true })
+      vim.keymap.set("n", "<Esc>", save_close, { buffer = buf, silent = true, nowait = true })
+    end },
     { label = "Variables: open manager", key = "Alt+V", run = actions.show_variables },
-    { label = "Postman: open Collection picker", run = function()
-      local ok, pm = pcall(require, "postman")
-      if ok then
-        M.close()
-        pm.run()
-      end
+    { label = "Collection: switch / open folder", run = function()
+      vim.ui.input({ prompt = "Collection folder path: ", default = st.collection_dir, completion = "dir" }, function(dir)
+        if not dir or vim.trim(dir) == "" then
+          return
+        end
+        local expanded = vim.fn.expand(vim.trim(dir))
+        vim.fn.mkdir(expanded, "p")
+        st.collection_dir = expanded
+        refresh_tree_and_history()
+        M.render_all()
+        vim.notify("Switched collection: " .. expanded, vim.log.levels.INFO, { title = "Posting" })
+      end)
     end },
-    { label = "Postman: run Request Chain", run = function()
-      local ok, pm = pcall(require, "postman")
-      if ok then
-        M.close()
-        pm.run_chain()
-      end
+    { label = "Collection: export to Postman v2.1 JSON", run = function()
+      vim.ui.input({ prompt = "Export Postman JSON path: ", default = "collection.postman_collection.json", completion = "file" }, function(p)
+        if p and vim.trim(p) ~= "" then
+          local cnt, err = import_export.export_postman_v21(st.collection_dir, vim.trim(p))
+          if err then
+            vim.notify("Export failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+          else
+            vim.notify("Exported " .. tostring(cnt) .. " requests to " .. p, vim.log.levels.INFO, { title = "Posting" })
+          end
+        end
+      end)
     end },
-    { label = "Postman: export collection to .http", run = function()
-      local ok, pm = pcall(require, "postman")
-      if ok then
-        pm.export_to_http()
-      end
+    { label = "Collection: export to .http file", run = function()
+      vim.ui.input({ prompt = "Export .http path: ", default = "requests.http", completion = "file" }, function(p)
+        if p and vim.trim(p) ~= "" then
+          local cnt, err = import_export.export_to_http(st.collection_dir, vim.trim(p))
+          if err then
+            vim.notify("Export failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+          else
+            vim.notify("Exported " .. tostring(cnt) .. " requests to " .. p, vim.log.levels.INFO, { title = "Posting" })
+          end
+        end
+      end)
     end },
     { label = "Import: paste cURL command", run = function()
       vim.ui.input({ prompt = "cURL command: " }, function(cmd)

@@ -19,6 +19,7 @@ return {
             { "<leader>f", group = "[F]ind (local)" },
             { "<leader>g", group = "[G]it" },
             { "<leader>j", group = "[J]upyter / Notebook" },
+            { "<leader>P", desc = "[P]osting HTTP Client" },
             { "<leader>s", group = "[S]earch (project root)" },
             { "<leader>t", group = "[T]oggle" },
             { "<leader>tb", desc = "  [T]oggle [B]ackground (Transparent / Solid)" },

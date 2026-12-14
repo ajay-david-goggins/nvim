@@ -37,7 +37,7 @@ function M.discover_env_files(dir)
       ftype = st and st.type or nil
     end
     if ftype == "file" then
-      if name == ".env" or name:match("%.env$") or name:match("^%.env%.") then
+      if name == ".env" or name:match("%.env$") or name:match("^%.env%.") or name:match("%.postman_environment%.json$") then
         table.insert(files, full)
       end
     end
@@ -73,6 +73,18 @@ function M.load_env_file(path)
   end
   local content = f:read("*a") or ""
   f:close()
+
+  if path:match("%.postman_environment%.json$") then
+    local ok_dec, data = pcall(vim.json.decode, content)
+    if ok_dec and type(data) == "table" and type(data.values) == "table" then
+      for _, entry in ipairs(data.values) do
+        if type(entry) == "table" and entry.enabled ~= false and entry.key and entry.key ~= "" then
+          vars[tostring(entry.key)] = tostring(entry.value or "")
+        end
+      end
+    end
+    return vars
+  end
 
   content = content:gsub("\r\n", "\n"):gsub("\r", "\n")
   for raw_line in (content .. "\n"):gmatch("([^\n]*)\n") do

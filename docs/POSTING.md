@@ -11,8 +11,7 @@ A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenb
 | Toggle Posting TUI | `<leader>P` (Space + Shift+P) or `:PostingToggle` |
 | Open Posting TUI | `:Posting` |
 | Close Posting TUI | `q` (in Normal mode inside Posting) or `:PostingClose` |
-
-*(Your existing Postman plugin remains available via `<leader>pW` / `:PostmanWorkspace` and inside Posting's Command Palette.)*
+| Health Check | `:checkhealth posting` |
 
 ---
 
@@ -64,10 +63,10 @@ A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenb
 ---
 
 ## Storage & Interoperability
-- **Requests:** Saved as `.posting.yaml` files in `.posting/` (or `stdpath("data")/posting/default`).
-- **Environments:** Reads `.env` and `*.env` files; supports `${VAR}`, `$VAR`, `${$uuid}`, and `${$timestamp}`.
-- **Import / Export (via `Ctrl+P` Command Palette):**
+- **Requests:** Saved as `.posting.yaml` files in `.posting/` (or `stdpath("data")/posting/default`). Switch collection folders anytime via `Alt+P` -> `Collection: switch / open folder`.
+- **Multiple Environments:** Discovers `.env`, `*.env`, and `*.postman_environment.json` files. Create, edit, and switch environments via `Alt+P` -> `Environment: ...`. Supports `${VAR}`, `$VAR`, `${$uuid}`, and `${$timestamp}`.
+- **Import / Export (via `Alt+P` Command Palette):**
   - Paste a `curl` command directly into the URL bar or via Command Palette
   - Copy active request as `curl`
-  - Import Postman v2.1 JSON collections & OpenAPI JSON specs
-  - Launch Postman Collection Picker, Request Chain, or `.http` export
+  - Import & Export **Postman v2.1 JSON** collections
+  - Import **OpenAPI JSON** specs & Export to **`.http`** files

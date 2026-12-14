@@ -8,10 +8,8 @@ return {
     dir = vim.fn.stdpath("config") .. "/lua/posting",
     name = "nvim-posting",
     lazy = false,
-    cmd = {
-      "Posting",
-      "PostingClose",
-      "PostingToggle",
+    keys = {
+      { "<leader>P", "<cmd>PostingToggle<cr>", desc = "Posting HTTP Client" },
     },
     config = function()
       require("posting").setup({

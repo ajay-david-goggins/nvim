@@ -878,4 +878,97 @@ function M.import_openapi(spec_path, dest_dir)
   return count, nil
 end
 
+--- Export a Posting collection directory to a standard .http file
+---@param collection_dir string
+---@param out_path string
+---@return integer, string|nil
+function M.export_to_http(collection_dir, out_path)
+  local files = vim.fs.find(function(name)
+    return name:match("%.posting%.yaml$") ~= nil
+  end, { path = collection_dir, type = "file", limit = math.huge })
+  table.sort(files)
+
+  local lines = {}
+  local count = 0
+  for _, f in ipairs(files) do
+    local req = storage.load_request_file(f)
+    if req then
+      count = count + 1
+      table.insert(lines, "### " .. tostring(req.name or "Request"))
+      table.insert(lines, tostring(req.method or "GET"):upper() .. " " .. tostring(req.url or ""))
+      for _, h in ipairs(req.headers or {}) do
+        if h.enabled ~= false and h.name and h.name ~= "" then
+          table.insert(lines, h.name .. ": " .. tostring(h.value or ""))
+        end
+      end
+      if req.body and req.body.mode == "raw" and req.body.raw and req.body.raw ~= "" then
+        table.insert(lines, "")
+        table.insert(lines, req.body.raw)
+      end
+      table.insert(lines, "")
+    end
+  end
+
+  local ok, err = pcall(vim.fn.writefile, lines, vim.fn.expand(out_path))
+  if not ok then
+    return 0, tostring(err)
+  end
+  return count, nil
+end
+
+--- Export a Posting collection directory to Postman v2.1.0 JSON
+---@param collection_dir string
+---@param out_path string
+---@return integer, string|nil
+function M.export_postman_v21(collection_dir, out_path)
+  local files = vim.fs.find(function(name)
+    return name:match("%.posting%.yaml$") ~= nil
+  end, { path = collection_dir, type = "file", limit = math.huge })
+  table.sort(files)
+
+  local items = {}
+  for _, f in ipairs(files) do
+    local req = storage.load_request_file(f)
+    if req then
+      local headers = {}
+      for _, h in ipairs(req.headers or {}) do
+        table.insert(headers, {
+          key = tostring(h.name or ""),
+          value = tostring(h.value or ""),
+          disabled = (h.enabled == false),
+        })
+      end
+      local pm_item = {
+        name = req.name or "Request",
+        request = {
+          method = tostring(req.method or "GET"):upper(),
+          header = headers,
+          url = { raw = tostring(req.url or "") },
+        },
+      }
+      if req.body and req.body.mode == "raw" and req.body.raw and req.body.raw ~= "" then
+        pm_item.request.body = { mode = "raw", raw = req.body.raw }
+      end
+      table.insert(items, pm_item)
+    end
+  end
+
+  local col = {
+    info = {
+      name = vim.fn.fnamemodify(collection_dir, ":t"),
+      schema = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    },
+    item = items,
+  }
+  local ok_enc, encoded = pcall(vim.json.encode, col)
+  if not ok_enc then
+    return 0, "Failed to encode Postman JSON"
+  end
+  local ok_w, werr = pcall(vim.fn.writefile, { encoded }, vim.fn.expand(out_path))
+  if not ok_w then
+    return 0, tostring(werr)
+  end
+  return #items, nil
+end
+
 return M

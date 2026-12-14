@@ -43,7 +43,7 @@ opt.smartindent = true
 opt.breakindent = true
 
 -- Timing & Responsiveness
-opt.timeoutlen = 100
+opt.timeoutlen = 300
 opt.updatetime = 200
 opt.ttimeoutlen = 10
 

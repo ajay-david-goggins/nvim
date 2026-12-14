@@ -329,6 +329,17 @@ function M.setup_autocmds()
           return
         end
       end
+      -- Allow modal dialogs / command palette / pickers (zindex >= 70)
+      local cfg = vim.api.nvim_win_get_config(cur)
+      if cfg.relative and cfg.relative ~= "" and (cfg.zindex or 0) >= 70 then
+        return
+      end
+      -- Prevent focus from leaking to background file buffers (e.g. .env behind backdrop)
+      vim.schedule(function()
+        if state.get().is_open then
+          M.focus_pane(state.get().focused_pane or "url")
+        end
+      end)
     end,
   })
 end

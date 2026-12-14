@@ -275,6 +275,17 @@ function M.render()
   else
     pcall(vim.treesitter.stop, bufnr)
   end
+
+  -- Strict mode guard: only allow Visual mode in Body (raw) tab
+  local v_rhs = editable and false or "<Nop>"
+  for _, vkey in ipairs({ "v", "V", "<C-v>" }) do
+    if editable then
+      pcall(vim.keymap.del, "n", vkey, { buffer = bufnr })
+    else
+      vim.keymap.set("n", vkey, v_rhs, { buffer = bufnr, silent = true, nowait = true })
+    end
+  end
+
   syncing = false
 
   vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)

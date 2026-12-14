@@ -1,6 +1,6 @@
 -- =============================================================================
 -- lua/posting/keymaps.lua
--- Alt-based Posting shortcuts across Normal/Insert/Visual modes
+-- Alt-based + Mnemonic <leader>p* Posting shortcuts & strict mode guards
 -- Preserves <C-w>h/j/k/l window nav, <C-h> backspace, <C-j> newline, <leader>zi/zo
 -- =============================================================================
 
@@ -33,6 +33,19 @@ local function safe_action(fn)
   end
 end
 
+--- Lock a read-only UI buffer against accidental Visual or Insert mode entry
+local function lock_readonly_modes(bufnr, skip_keys)
+  local skip = {}
+  for _, k in ipairs(skip_keys or {}) do
+    skip[k] = true
+  end
+  for _, k in ipairs({ "v", "V", "<C-v>", "i", "I", "a", "A", "o", "O", "c", "C", "s", "S", "R" }) do
+    if not skip[k] then
+      map(bufnr, "n", k, "<Nop>", "Read-only pane")
+    end
+  end
+end
+
 local function bind_global_posting_keys(bufnr, actions)
   local all_modes = { "n", "i", "v" }
 
@@ -57,6 +70,37 @@ local function bind_global_posting_keys(bufnr, actions)
   -- Tab & sub-tab navigation across all modes
   map(bufnr, all_modes, "<M-[>", safe_action(function() actions.cycle_active_subtab(-1) end), "Previous sub-tab")
   map(bufnr, all_modes, "<M-]>", safe_action(function() actions.cycle_active_subtab(1) end), "Next sub-tab")
+
+  -- Mnemonic <leader>pq* (Request tabs)
+  map(bufnr, "n", "<leader>pqh", function() actions.open_request_tab("headers") end, "Request: Headers")
+  map(bufnr, "n", "<leader>pqb", function() actions.open_request_tab("body") end, "Request: Body")
+  map(bufnr, "n", "<leader>pqp", function() actions.open_request_tab("path") end, "Request: Path")
+  map(bufnr, "n", "<leader>pqq", function() actions.open_request_tab("query") end, "Request: Query")
+  map(bufnr, "n", "<leader>pqa", function() actions.open_request_tab("auth") end, "Request: Auth")
+  map(bufnr, "n", "<leader>pqi", function() actions.open_request_tab("info") end, "Request: Info")
+  map(bufnr, "n", "<leader>pqo", function() actions.open_request_tab("options") end, "Request: Options")
+
+  -- Mnemonic <leader>ps* (Response tabs)
+  map(bufnr, "n", "<leader>psb", function() actions.open_response_tab("body") end, "Response: Body")
+  map(bufnr, "n", "<leader>psh", function() actions.open_response_tab("headers") end, "Response: Headers")
+  map(bufnr, "n", "<leader>psc", function() actions.open_response_tab("cookies") end, "Response: Cookies")
+  map(bufnr, "n", "<leader>pst", function() actions.open_response_tab("trace") end, "Response: Trace")
+
+  -- Mnemonic <leader>p* (Core Actions)
+  map(bufnr, "n", "<leader>pu", actions.focus_url, "Focus URL bar")
+  map(bufnr, "n", "<leader>pm", actions.select_method, "HTTP Method picker")
+  map(bufnr, "n", "<leader>pr", actions.send_request, "Run / Send request")
+  map(bufnr, "n", "<leader>pw", actions.save_request, "Write / Save request")
+  map(bufnr, "n", "<leader>pn", actions.new_request, "New request tab")
+  map(bufnr, "n", "<leader>pc", actions.close_tab, "Close request tab")
+  map(bufnr, "n", "<leader>px", actions.extract_variable, "Extract JSON variable")
+  map(bufnr, "n", "<leader>pe", actions.select_env, "Select Environment")
+  map(bufnr, "n", "<leader>pv", actions.show_variables, "Variables manager")
+  map(bufnr, "n", "<leader>pl", actions.cycle_layout, "Cycle Layout (stacked/side-by-side)")
+  map(bufnr, "n", "<leader>pb", actions.toggle_sidebar, "Toggle Sidebar")
+  map(bufnr, "n", "<leader>pp", actions.command_palette, "Command Palette")
+  map(bufnr, "n", "<leader>pj", actions.jump_mode, "Jump Mode")
+  map(bufnr, "n", "<leader>ph", actions.show_help, "Help / Shortcuts")
 
   -- Normal-mode tab & zoom & external tools
   map(bufnr, "n", "<C-o>", "<Nop>", "Block jumplist back in Posting float")
@@ -83,8 +127,9 @@ function M.attach_all(actions)
     end
   end
 
-  -- Sidebar-specific
+  -- Sidebar-specific (read-only: block Visual & Insert modes)
   if sb_buf then
+    lock_readonly_modes(sb_buf, { "a", "A", "c" })
     map(sb_buf, "n", "<CR>", actions.sidebar_open, "Open request or toggle folder")
     map(sb_buf, "n", "<Tab>", actions.sidebar_toggle_tab, "Switch Requests / History")
     map(sb_buf, "n", "a", actions.sidebar_new_request, "New request in collection")
@@ -94,13 +139,13 @@ function M.attach_all(actions)
     map(sb_buf, "n", "c", actions.sidebar_duplicate, "Duplicate request")
   end
 
-  -- URL bar-specific
+  -- URL bar-specific (Insert & Visual modes allowed!)
   if url_buf then
     map(url_buf, { "n", "i" }, "<CR>", safe_action(actions.send_request), "Send request")
     map(url_buf, "n", "m", actions.select_method, "Select HTTP method")
   end
 
-  -- Request panel-specific
+  -- Request panel-specific (Visual allowed only on Body raw via request.lua)
   if req_buf then
     map(req_buf, "n", "[", function() actions.cycle_request_tab(-1) end, "Previous request sub-tab")
     map(req_buf, "n", "]", function() actions.cycle_request_tab(1) end, "Next request sub-tab")
@@ -116,8 +161,9 @@ function M.attach_all(actions)
     map(req_buf, "n", "t", actions.request_cycle_content_type, "Cycle Body Content-Type")
   end
 
-  -- Response panel-specific
+  -- Response panel-specific (read-only: block Visual & Insert modes)
   if resp_buf then
+    lock_readonly_modes(resp_buf)
     map(resp_buf, "n", "[", function() actions.cycle_response_tab(-1) end, "Previous response sub-tab")
     map(resp_buf, "n", "]", function() actions.cycle_response_tab(1) end, "Next response sub-tab")
     map(resp_buf, "n", "/", actions.response_filter, "Filter JSON response (jq)")

@@ -234,6 +234,14 @@ function M.show_help()
     "    d / Alt+R                 Delete row / Enable-Disable row",
     "    m / t                     Cycle Body/Auth mode / Content-Type",
     "    / / p / y / x             Filter (jq) / Pretty / Copy / Extract Var",
+    "",
+    "  Mnemonic <leader>p* Shortcuts (Inside Posting)",
+    "    <leader>pq + h/b/p/q/a/i/o  Request: Headers/Body/Path/Query/Auth/Info/Opt",
+    "    <leader>ps + b/h/c/t        Response: Body/Headers/Cookies/Trace",
+    "    <leader>pu / pm / pr / pw   URL / Method / Run / Write(Save)",
+    "    <leader>pn / pc / pe / pv   New / Close / Env / Variables",
+    "    <leader>pl / pb / pp / pj   Layout / Sidebar / Palette / Jump",
+    "    <leader>px / ph             Extract Var / Help",
   }
   open_modal("Posting Help & Shortcuts", lines, 68, #lines + 2)
 end

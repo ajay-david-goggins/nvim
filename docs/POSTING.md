@@ -50,8 +50,17 @@ A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenb
 - `a` — Add row (opens a **searchable header picker** on `Headers` where you can filter or type a custom name)
 - `e` / `<CR>` — Edit **both Key and Value** (or toggle option)
 - `K` / `V` — Edit **Key only** / **Value only**
-- `d` / `Alt+R` — Delete row / Enable-Disable row
+### Mnemonic `<leader>p*` Shortcuts (Inside Posting)
+- **Request Tabs (`<leader>pq`):** `h` (Headers), `b` (Body), `p` (Path), `q` (Query), `a` (Auth), `i` (Info), `o` (Options)
+- **Response Tabs (`<leader>ps`):** `b` (Body), `h` (Headers), `c` (Cookies), `t` (Trace)
+- **Actions (`<leader>p`):** `u` (URL), `m` (Method), `r` (Run/Send), `w` (Write/Save), `n` (New tab), `c` (Close tab), `x` (Extract var), `e` (Environment), `v` (Variables), `l` (Layout), `b` (Sidebar), `p` (Palette), `j` (Jump Mode), `h` (Help)
+
+### Strict Editing Mode Rules
+- **Insert & Visual modes** are strictly enabled **only** in the **URL Bar** and **Request Body (`raw` mode)**.
+- **Sidebar**, **Response**, and structured tables lock `v`/`V`/`<C-v>` and raw insert keys so you never accidentally edit UI chrome or leak into background buffers.
 - `m` / `t` — Cycle Body mode (`none`/`raw`/`form`/`urlencoded`) or Auth type / Body `Content-Type`
+
+- `d` / `Alt+R` — Delete row / Enable-Disable row
 
 ### Response Panel (`Body`, `Headers`, `Cookies`, `Trace`)
 - `[` / `]` — Previous / Next sub-tab

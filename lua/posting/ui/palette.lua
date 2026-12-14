@@ -49,6 +49,13 @@ function M.pick(opts)
   vim.wo[list_win].winhighlight = "Normal:PostingNormal,NormalFloat:PostingNormal,FloatBorder:PostingPaletteBorder,CursorLine:PostingTreeSelected"
   vim.wo[list_win].cursorline = true
 
+  local ok_cmp, cmp = pcall(require, "cmp")
+  if ok_cmp and cmp and cmp.setup and cmp.setup.buffer then
+    vim.api.nvim_buf_call(input_buf, function()
+      pcall(cmp.setup.buffer, { enabled = false })
+    end)
+  end
+
   local all_items = opts.items or {}
   local filtered = {}
   local selected = 1

@@ -92,6 +92,8 @@ function actions.quit()
   M.close()
 end
 
+local req_seq = 0
+
 function actions.send_request()
   local req = state.active_request()
   if req.in_flight_id then
@@ -99,12 +101,20 @@ function actions.send_request()
     return
   end
   local vars_map = get_resolved_vars()
+  req_seq = req_seq + 1
+  local my_seq = req_seq
+  req.in_flight_seq = my_seq
   req.in_flight_id = "pending"
   M.render_all()
 
-  req.in_flight_id = http.send(req, vars_map, function(resp)
+  local job_id = http.send(req, vars_map, function(resp)
     vim.schedule(function()
+      -- Ignore stale/cancelled responses (prevents race condition)
+      if req.in_flight_seq ~= my_seq then
+        return
+      end
       req.in_flight_id = nil
+      req.in_flight_seq = nil
       req.response = resp
       history.append(req, resp)
       state.get().history = history.list()
@@ -113,6 +123,9 @@ function actions.send_request()
       end
     end)
   end)
+  if req.in_flight_seq == my_seq then
+    req.in_flight_id = job_id
+  end
 end
 
 function actions.cancel_request()
@@ -120,6 +133,7 @@ function actions.cancel_request()
   if req.in_flight_id then
     http.cancel(req.in_flight_id)
     req.in_flight_id = nil
+    req.in_flight_seq = nil
     M.render_all()
     vim.notify("Cancelled in-flight request", vim.log.levels.INFO, { title = "Posting" })
   end

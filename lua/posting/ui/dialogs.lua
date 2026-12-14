@@ -1,0 +1,243 @@
+-- =============================================================================
+-- lua/posting/ui/dialogs.lua
+-- Posting Modal Dialogs: Method Picker, Env Selector, Variables, Help (F1)
+-- =============================================================================
+
+local layout = require("posting.ui.layout")
+local state = require("posting.state")
+local palette = require("posting.ui.palette")
+local environments = require("posting.core.environments")
+
+local M = {}
+
+local METHODS = { "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" }
+
+local COMMON_HEADERS = {
+  "Accept",
+  "Accept-Encoding",
+  "Accept-Language",
+  "Authorization",
+  "Cache-Control",
+  "Content-Type",
+  "Cookie",
+  "If-None-Match",
+  "Origin",
+  "Referer",
+  "User-Agent",
+  "X-API-Key",
+  "X-Correlation-ID",
+  "X-Forwarded-For",
+  "X-Request-ID",
+}
+
+---@param title string
+---@param lines string[]
+---@param width? integer
+---@param height? integer
+local function open_modal(title, lines, width, height)
+  local W = vim.o.columns
+  local H = vim.o.lines
+  local mw = math.min(width or 66, W - 4)
+  local mh = math.min(height or (#lines + 2), H - 4)
+  local row = math.max(1, math.floor((H - mh) / 2))
+  local col = math.max(1, math.floor((W - mw) / 2))
+
+  local buf = layout.create_scratch_buf("modal", false)
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    row = row,
+    col = col,
+    width = mw,
+    height = mh,
+    style = "minimal",
+    border = "rounded",
+    title = " " .. title .. " ",
+    title_pos = "left",
+    zindex = 85,
+  })
+  vim.wo[win].winhighlight = "Normal:PostingNormal,NormalFloat:PostingNormal,FloatBorder:PostingPaletteBorder,CursorLine:PostingTreeSelected"
+  vim.wo[win].cursorline = true
+
+  local function close()
+    if vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+  end
+
+  vim.keymap.set("n", "<Esc>", close, { buffer = buf, silent = true, nowait = true })
+  vim.keymap.set("n", "q", close, { buffer = buf, silent = true, nowait = true })
+  return buf, win, close
+end
+
+---@param on_select fun(method: string)
+function M.select_method(on_select)
+  palette.pick({
+    title = "HTTP Method (type to filter)",
+    width = 42,
+    height = 12,
+    items = METHODS,
+    on_select = function(choice)
+      if choice and on_select then
+        on_select(tostring(choice))
+      end
+    end,
+  })
+end
+
+---@param on_select fun(header_name: string)
+function M.select_header_key(on_select)
+  palette.pick({
+    title = "Header Name (type to search or enter custom)",
+    width = 56,
+    height = 16,
+    items = COMMON_HEADERS,
+    allow_custom = true,
+    on_select = function(choice)
+      if choice and tostring(choice) ~= "" and on_select then
+        on_select(tostring(choice))
+      end
+    end,
+  })
+end
+
+---@param on_change fun()
+function M.select_environment(on_change)
+  local st = state.get()
+  local files = environments.discover_env_files(st.collection_dir)
+  local choices = { "default" }
+  for _, f in ipairs(files) do
+    local name = vim.fn.fnamemodify(f, ":t:r")
+    if name ~= "default" and not vim.tbl_contains(choices, name) then
+      table.insert(choices, name)
+    end
+  end
+  vim.ui.select(choices, {
+    prompt = "Select Environment:",
+  }, function(choice)
+    if choice then
+      st.active_env = choice
+      if on_change then
+        on_change()
+      end
+    end
+  end)
+end
+
+---@param on_change fun()
+function M.show_variables(on_change)
+  local st = state.get()
+  local resolved = environments.resolve_all(st.collection_dir, st.active_env, st.session_vars, false)
+  local keys = vim.tbl_keys(resolved)
+  table.sort(keys)
+
+  local lines = {
+    "  Active Environment: " .. (st.active_env or "default"),
+    "  Press 'a' to add/set session var, 'd' to delete, 'r' to reveal/mask, 'q' to close",
+    string.rep("─", 62),
+  }
+  local key_at_line = {}
+  local reveal = false
+
+  local function build_lines()
+    local out = { lines[1], lines[2], lines[3] }
+    key_at_line = {}
+    if #keys == 0 then
+      table.insert(out, "  (No variables defined)")
+    else
+      for _, k in ipairs(keys) do
+        local info = resolved[k]
+        local val = (info.secret and not reveal) and "••••••••" or tostring(info.value or "")
+        table.insert(out, string.format("  %-22s │ %-22s [%s]", k, val, info.source or "env"))
+        key_at_line[#out] = k
+      end
+    end
+    return out
+  end
+
+  local buf, _, close = open_modal("Variables (Ctrl+Shift+V)", build_lines(), 68, 18)
+
+  local function refresh()
+    resolved = environments.resolve_all(st.collection_dir, st.active_env, st.session_vars, false)
+    keys = vim.tbl_keys(resolved)
+    table.sort(keys)
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, build_lines())
+    vim.bo[buf].modifiable = false
+    if on_change then
+      on_change()
+    end
+  end
+
+  vim.keymap.set("n", "r", function()
+    reveal = not reveal
+    refresh()
+  end, { buffer = buf, silent = true })
+
+  vim.keymap.set("n", "a", function()
+    vim.ui.input({ prompt = "Variable name: " }, function(k)
+      if not k or k == "" then
+        return
+      end
+      vim.ui.input({ prompt = "Value for ${" .. k .. "}: " }, function(v)
+        if v == nil then
+          return
+        end
+        st.session_vars[k] = v
+        refresh()
+      end)
+    end)
+  end, { buffer = buf, silent = true })
+
+  vim.keymap.set("n", "d", function()
+    local row = vim.api.nvim_win_get_cursor(0)[1]
+    local k = key_at_line[row]
+    if k and st.session_vars[k] ~= nil then
+      st.session_vars[k] = nil
+      refresh()
+    end
+  end, { buffer = buf, silent = true })
+
+  vim.keymap.set("n", "<C-S-v>", close, { buffer = buf, silent = true })
+end
+
+function M.show_help()
+  local lines = {
+    "  POSTING KEYBOARD SHORTCUTS (F1)",
+    string.rep("─", 62),
+    "  Neovim Window Navigation (Preserved)",
+    "    Ctrl+H / J / K / L        Move focus Left / Down / Up / Right",
+    "",
+    "  Global / Workspace",
+    "    Alt+J / Alt+Enter / F5    Send HTTP request",
+    "    Ctrl+S                    Save active request (.posting.yaml)",
+    "    Ctrl+N                    New request tab",
+    "    Ctrl+W                    Close active request tab",
+    "    gt / gT                   Next / Previous request tab",
+    "    Ctrl+O                    Jump Mode (overlay focus labels)",
+    "    Ctrl+P                    Command Palette (incl. Postman tools)",
+    "    Alt+H                     Toggle Collection Sidebar",
+    "    Alt+L                     Focus URL Bar",
+    "    Ctrl+T                    Searchable HTTP Method Picker",
+    "    Alt+Z / <leader>zi / zo   Expand / Zoom in / Zoom out active panel",
+    "    Ctrl+Shift+V              Variables Manager",
+    "    F3 / F4                   Open Body in Pager / Neovim split",
+    "    Esc                       Cancel in-flight request",
+    "    q                         Quit Posting TUI",
+    "",
+    "  Request & Response Panels",
+    "    [ / ]                     Previous / Next sub-tab",
+    "    a                         Add row (searchable picker for Headers)",
+    "    e / Enter                 Edit Key & Value (or toggle option)",
+    "    K / V                     Edit Key only / Value only",
+    "    d / Ctrl+R                Delete row / Enable-Disable row",
+    "    m / t                     Cycle Body/Auth mode / Content-Type",
+    "    / / p / y / x             Filter (jq) / Pretty / Copy / Extract Var",
+  }
+  open_modal("Posting Help & Shortcuts", lines, 68, #lines + 2)
+end
+
+return M

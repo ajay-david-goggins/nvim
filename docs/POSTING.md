@@ -1,0 +1,73 @@
+# Posting TUI HTTP Client for Neovim
+
+A native Neovim Lua recreation of the **Posting** terminal HTTP client (`darrenburns/posting`), integrated alongside your existing Neovim configuration and `lua/postman/` features.
+
+---
+
+## Opening & Closing
+
+| Action | Keymap / Command |
+| :--- | :--- |
+| Toggle Posting TUI | `<leader>P` (Space + Shift+P) or `:PostingToggle` |
+| Open Posting TUI | `:Posting` |
+| Close Posting TUI | `q` (in Normal mode inside Posting) or `:PostingClose` |
+
+*(Your existing Postman plugin remains available via `<leader>pW` / `:PostmanWorkspace` and inside Posting's Command Palette.)*
+
+---
+
+## Keyboard Shortcuts
+
+### Window Navigation (Preserved)
+- `Ctrl+H` / `Ctrl+J` / `Ctrl+K` / `Ctrl+L` — Move focus Left / Down / Up / Right between Posting panes, matching your global Neovim keymaps.
+
+### Global Posting Shortcuts (Inside Posting TUI)
+| Shortcut | Action |
+| :--- | :--- |
+| `Alt+J` / `Alt+Enter` / `F5` | Send HTTP request |
+| `Esc` | Cancel in-flight request |
+| `Ctrl+S` | Save active request as `.posting.yaml` |
+| `Ctrl+N` | Open new request tab |
+| `Ctrl+W` | Close active request tab |
+| `gt` / `gT` | Next / Previous request tab |
+| `Ctrl+O` | **Jump Mode** — overlay single-letter focus badges (`S`, `L`, `M`, `Q`–`U`, `A`/`D`/`F`/`G`) |
+| `Ctrl+P` | **Command Palette** — switch layout (`stacked` / `side_by_side`), import/export, Postman tools |
+| `Alt+H` | Toggle Collection Sidebar |
+| `Alt+L` | Focus URL Bar |
+| `Ctrl+T` | Open **searchable** HTTP Method picker |
+| `Alt+Z` / `<leader>zi` / `<leader>zo` | Expand / Zoom in / Zoom out active panel |
+| `Ctrl+Shift+V` | Variables Manager (add/delete/reveal session & env variables) |
+| `F3` / `F4` | Open Body in Pager / Neovim split (`$EDITOR`) |
+| `F1` | Show Help & Shortcuts modal |
+
+### Sidebar (`Requests` & `History`)
+- `<CR>` — Open request or expand/collapse folder
+- `<Tab>` — Switch between `Requests` and `History`
+- `a` / `A` — New request / New folder
+- `r` / `d` / `c` — Rename / Delete / Duplicate request
+
+### Request Panel (`Headers`, `Body`, `Path`, `Query`, `Auth`, `Info`, `Options`)
+- `[` / `]` — Previous / Next sub-tab
+- `a` — Add row (opens a **searchable header picker** on `Headers` where you can filter or type a custom name)
+- `e` / `<CR>` — Edit **both Key and Value** (or toggle option)
+- `K` / `V` — Edit **Key only** / **Value only**
+- `d` / `Ctrl+R` — Delete row / Enable-Disable row
+- `m` / `t` — Cycle Body mode (`none`/`raw`/`form`/`urlencoded`) or Auth type / Body `Content-Type`
+
+### Response Panel (`Body`, `Headers`, `Cookies`, `Trace`)
+- `[` / `]` — Previous / Next sub-tab
+- `/` — Filter JSON response with `jq`
+- `p` — Toggle Pretty / Raw JSON
+- `y` — Copy response body to system clipboard
+- `x` — Extract JSON field into a session variable (`${VAR}`)
+
+---
+
+## Storage & Interoperability
+- **Requests:** Saved as `.posting.yaml` files in `.posting/` (or `stdpath("data")/posting/default`).
+- **Environments:** Reads `.env` and `*.env` files; supports `${VAR}`, `$VAR`, `${$uuid}`, and `${$timestamp}`.
+- **Import / Export (via `Ctrl+P` Command Palette):**
+  - Paste a `curl` command directly into the URL bar or via Command Palette
+  - Copy active request as `curl`
+  - Import Postman v2.1 JSON collections & OpenAPI JSON specs
+  - Launch Postman Collection Picker, Request Chain, or `.http` export

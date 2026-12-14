@@ -27,6 +27,9 @@ An ultra-responsive, fully featured, and modern Neovim configuration built for d
 
 ## 📦 Prerequisites
 
+> **Minimum Supported Neovim Version:** **Neovim `v0.13.0+`** (`NVIM v0.13.0-dev-67+g164dfa1d5f` or newer).  
+> Native modules such as the built-in API client (`lua/postman/`) rely directly on Neovim v0.13+ Lua APIs (`vim.system`, `vim.uv`, `vim.fs`, `vim.json`, `vim.base64`, `vim.validate`, and `{ buf = ... }` buffer-local APIs) with zero `< v0.13.0` compatibility shims.
+
 ### 1. System Packages (Kali NetHunter / Debian / Ubuntu)
 
 Run the following inside your NetHunter Rootless or Kali terminal:
@@ -346,6 +349,39 @@ Full VS Code-style Jupyter notebook experience powered by `molten-nvim` and `jup
 | `[j` | `n` | Jump to previous notebook cell |
 
 Commands: `:JupyterRunCell`, `:JupyterRunCellAndMove`, `:JupyterInitKernel`, `:JupyterShowOutput`, `:JupyterHideOutput`, `:JupyterDeleteOutput`, `:JupyterToggleRepl`, `:JupyterRestartRepl`
+
+### 13. Native API Client (`lua/postman/`)
+
+A built-in, zero-mandatory-dependency Postman-compatible API client and HTTP testing suite powered asynchronously by `vim.system` + `curl` and requiring **Neovim v0.13.0+**.
+
+- **Quick Start**: Press `<leader>pW` (`:PostmanWorkspace`) to open the coordinated Request Studio + 6-tab Response Viewer, `<leader>pw` (`:PostmanStudio`) for Request Studio alone, or `<leader>pr` (`:PostmanRun`) to browse and execute requests from a Postman v2.1 collection.
+- **Security by Default**: TLS verification is **enabled by default** (`tls.insecure = false`), secrets are masked in UI/notifications and redacted in `0600` history files, and imported Postman `event` scripts are preserved passively without ever being executed.
+- **Documentation**:
+  - [Keybindings & Commands](docs/KEYBINDINGS.md) — Default `<leader>p` prefix, conflict detection, buffer-local keys, and all 18 `:Postman*` commands
+  - [Requests & Response Viewer](docs/REQUESTS.md) — 7 HTTP methods, Request Studio syntax, multipart/urlencoded/JSON, 6 response tabs, search, JSONPath inspector, and cancellation
+  - [Collections & Import/Export](docs/COLLECTIONS.md) — Pruned discovery, Collection/Folder/Request CRUD, lossless Postman v2.1 round-trip, and `.http` export
+  - [Environments & Variables](docs/ENVIRONMENTS.md) — `runtime > environment > collection` precedence, `{{var}}` cycle guards, secret masking, and Variable Manager
+  - [Authentication & TLS](docs/AUTHENTICATION.md) — Bearer, Basic, API Key, `Collection -> Folder -> Request` inheritance, and TLS verification
+  - [Architecture, Security & Benchmarks](docs/ARCHITECTURE.md) — Level 0–9 acyclic DAG, security model, Neovim v0.13.0 floor, and verified benchmarks
+  - [Roadmap (Deferred P2 Features)](docs/ROADMAP.md) — OAuth 2.0, scripting, collection runner, OpenAPI import, and `.http` runner workflows
+  - [Changelog](CHANGELOG.md) — Release history and upgrade notes
+
+| Keybinding | Mode | Description |
+| :--- | :---: | :--- |
+| `<leader>pr` | `n` | Run request via Collection Browser (`:PostmanRun`) |
+| `<leader>pw` | `n` | Open Request Studio (`:PostmanStudio`) |
+| `<leader>pW` | `n` | Open coordinated Studio + Response Workspace (`:PostmanWorkspace`) |
+| `<leader>pc` | `n` | Select Postman collection (`:PostmanSelectCollection`) |
+| `<leader>pe` | `n` | Select environment (`:PostmanSelectEnv`) |
+| `<leader>pE` | `n` | Edit active environment JSON (`:PostmanEditEnv`) |
+| `<leader>pm` | `n` | Modify / add variable interactively (`:PostmanModifyVar`) |
+| `<leader>pv` | `n` | View last response (`:PostmanResponse`) |
+| `<leader>ph` | `n` | Browse request history (`:PostmanHistory`) |
+| `<leader>px` | `n` | Extract JSONPath variable from last response (`:PostmanExtractVar`) |
+| `<leader>p?` | `n` | Open Variable Manager (`:PostmanVariables`) |
+| `<leader>pC` | `n` | Cancel active HTTP request (`:PostmanCancel`) |
+
+> All `<leader>p*` mappings are registered collision-safely by `lua/postman/keymaps.lua` (existing user mappings are never overwritten). See [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md) for custom prefixes, opt-out, and per-panel keymaps.
 
 ---
 

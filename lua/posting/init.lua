@@ -1,0 +1,874 @@
+-- =============================================================================
+-- lua/posting/init.lua
+-- Posting TUI Entrypoint: Orchestrates UI, Keymaps, and Core HTTP/Collection Engine
+-- =============================================================================
+
+local config = require("posting.config")
+local state = require("posting.state")
+local highlights = require("posting.ui.highlights")
+local layout = require("posting.ui.layout")
+local header = require("posting.ui.header")
+local tabs = require("posting.ui.tabs")
+local sidebar = require("posting.ui.sidebar")
+local url_bar = require("posting.ui.url_bar")
+local request_ui = require("posting.ui.request")
+local response_ui = require("posting.ui.response")
+local footer = require("posting.ui.footer")
+local jump = require("posting.ui.jump")
+local palette = require("posting.ui.palette")
+local dialogs = require("posting.ui.dialogs")
+local keymaps = require("posting.keymaps")
+
+local storage = require("posting.core.storage")
+local collections = require("posting.core.collections")
+local environments = require("posting.core.environments")
+local variables = require("posting.core.variables")
+local http = require("posting.core.http")
+local history = require("posting.core.history")
+local import_export = require("posting.core.import_export")
+
+local M = {}
+
+local actions = {}
+
+local function refresh_tree_and_history()
+  local st = state.get()
+  st.collection_tree = collections.scan_tree(st.collection_dir, sidebar.get_expanded_map())
+  st.history = history.list()
+end
+
+local function sync_path_params(url)
+  local req = state.active_request()
+  local names = variables.extract_path_params(url)
+  local existing = {}
+  for _, p in ipairs(req.path_params or {}) do
+    existing[p.name] = p.value
+  end
+  req.path_params = {}
+  for _, name in ipairs(names) do
+    table.insert(req.path_params, { name = name, value = existing[name] or "" })
+  end
+end
+
+function M.render_all()
+  if not state.get().is_open then
+    return
+  end
+  local st = state.get()
+  local req = state.active_request()
+  local titles = {
+    sidebar = st.sidebar_tab == "requests" and " Collection " or " History ",
+    url = " URL ",
+    request = " Request: " .. (req.name or "Untitled") .. (req.dirty and " •" or "") .. " ",
+    response = " Response ",
+  }
+  layout.sync_windows(titles)
+  header.render()
+  tabs.render()
+  sidebar.render()
+  url_bar.render()
+  request_ui.render()
+  response_ui.render()
+  footer.render()
+end
+
+local function get_resolved_vars()
+  local st = state.get()
+  local cfg = config.get()
+  local resolved = environments.resolve_all(st.collection_dir, st.active_env, st.session_vars, cfg.use_host_environment)
+  return environments.flat_map(resolved)
+end
+
+-- ---------------------------------------------------------------------------
+-- Core Actions
+-- ---------------------------------------------------------------------------
+
+function actions.render_all()
+  M.render_all()
+end
+
+function actions.quit()
+  M.close()
+end
+
+function actions.send_request()
+  local req = state.active_request()
+  if req.in_flight_id then
+    vim.notify("Request already in flight. Press Esc to cancel.", vim.log.levels.WARN, { title = "Posting" })
+    return
+  end
+  local vars_map = get_resolved_vars()
+  req.in_flight_id = "pending"
+  M.render_all()
+
+  req.in_flight_id = http.send(req, vars_map, function(resp)
+    vim.schedule(function()
+      req.in_flight_id = nil
+      req.response = resp
+      history.append(req, resp)
+      state.get().history = history.list()
+      if state.get().is_open then
+        M.render_all()
+      end
+    end)
+  end)
+end
+
+function actions.cancel_request()
+  local req = state.active_request()
+  if req.in_flight_id then
+    http.cancel(req.in_flight_id)
+    req.in_flight_id = nil
+    M.render_all()
+    vim.notify("Cancelled in-flight request", vim.log.levels.INFO, { title = "Posting" })
+  end
+end
+
+function actions.save_request()
+  local st = state.get()
+  local req = state.active_request()
+  if not req.file_path or req.file_path == "" then
+    vim.ui.input({ prompt = "Request name: ", default = req.name ~= "Untitled" and req.name or "" }, function(name)
+      if not name or vim.trim(name) == "" then
+        return
+      end
+      req.name = vim.trim(name)
+      local slug = req.name:lower():gsub("[^a-z0-9_%-]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+      if slug == "" then
+        slug = "request"
+      end
+      local target = vim.fs.joinpath(st.collection_dir, slug .. ".posting.yaml")
+      local ok, res = storage.save_request_file(req, target)
+      if ok then
+        req.file_path = res
+        req.dirty = false
+        refresh_tree_and_history()
+        M.render_all()
+        vim.notify("Saved: " .. vim.fn.fnamemodify(res, ":t"), vim.log.levels.INFO, { title = "Posting" })
+      else
+        vim.notify("Save failed: " .. tostring(res), vim.log.levels.ERROR, { title = "Posting" })
+      end
+    end)
+    return
+  end
+
+  local ok, res = storage.save_request_file(req, req.file_path)
+  if ok then
+    req.dirty = false
+    refresh_tree_and_history()
+    M.render_all()
+    vim.notify("Saved: " .. vim.fn.fnamemodify(res, ":t"), vim.log.levels.INFO, { title = "Posting" })
+  else
+    vim.notify("Save failed: " .. tostring(res), vim.log.levels.ERROR, { title = "Posting" })
+  end
+end
+
+function actions.new_request()
+  state.open_tab(state.new_request())
+  M.render_all()
+  layout.focus_pane("url")
+end
+
+function actions.close_tab()
+  state.close_tab()
+  M.render_all()
+end
+
+function actions.cycle_tab(delta)
+  state.cycle_tab(delta)
+  M.render_all()
+end
+
+function actions.toggle_sidebar()
+  local st = state.get()
+  st.show_sidebar = not st.show_sidebar
+  if not st.show_sidebar and st.focused_pane == "sidebar" then
+    st.focused_pane = "url"
+  end
+  M.render_all()
+  layout.focus_pane(st.focused_pane)
+end
+
+function actions.focus_url()
+  layout.focus_pane("url")
+  footer.render()
+end
+
+function actions.zoom_in()
+  local st = state.get()
+  local target = st.focused_pane or "request"
+  if st.expanded_panel ~= target then
+    st.expanded_panel = target
+    M.render_all()
+    layout.focus_pane(target)
+  end
+end
+
+function actions.zoom_out()
+  local st = state.get()
+  if st.expanded_panel ~= nil then
+    local prev = st.expanded_panel
+    st.expanded_panel = nil
+    M.render_all()
+    layout.focus_pane(prev)
+  end
+end
+
+function actions.expand_panel()
+  local st = state.get()
+  if st.expanded_panel then
+    actions.zoom_out()
+  else
+    actions.zoom_in()
+  end
+end
+
+function actions.select_method()
+  dialogs.select_method(function(method)
+    local req = state.active_request()
+    req.method = method
+    req.dirty = true
+    M.render_all()
+  end)
+end
+
+function actions.jump_mode()
+  jump.activate(actions)
+  footer.render()
+end
+
+function actions.show_variables()
+  dialogs.show_variables(function()
+    M.render_all()
+  end)
+end
+
+function actions.show_help()
+  dialogs.show_help()
+end
+
+function actions.open_pager()
+  local req = state.active_request()
+  local text = (state.get().focused_pane == "response" and req.response)
+      and tostring(req.response.raw_body or req.response.body or "")
+    or tostring(req.body.raw or "")
+  if text == "" then
+    vim.notify("Body is empty", vim.log.levels.INFO, { title = "Posting" })
+    return
+  end
+  local tmp = vim.fn.tempname()
+  vim.fn.writefile(vim.split(text, "\n", { plain = true }), tmp)
+  vim.cmd("tabnew " .. vim.fn.fnameescape(tmp))
+  vim.bo.buftype = "nofile"
+  vim.bo.bufhidden = "wipe"
+  vim.bo.modifiable = false
+end
+
+function actions.open_editor()
+  local req = state.active_request()
+  local is_resp = (state.get().focused_pane == "response")
+  local text = is_resp and (req.response and tostring(req.response.raw_body or req.response.body or "") or "")
+    or tostring(req.body.raw or "")
+  local buf = layout.create_scratch_buf("editor", not is_resp)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(text, "\n", { plain = true }))
+  vim.cmd("belowright split")
+  vim.api.nvim_win_set_buf(0, buf)
+  if not is_resp then
+    vim.api.nvim_create_autocmd("BufWipeout", {
+      buffer = buf,
+      once = true,
+      callback = function()
+        if vim.api.nvim_buf_is_valid(buf) then
+          req.body.raw = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+          req.dirty = true
+          vim.schedule(M.render_all)
+        end
+      end,
+    })
+  end
+end
+
+-- Sidebar actions
+function actions.sidebar_toggle_tab()
+  local st = state.get()
+  st.sidebar_tab = (st.sidebar_tab == "requests") and "history" or "requests"
+  M.render_all()
+end
+
+function actions.sidebar_open()
+  local item = sidebar.get_selected_item()
+  if not item then
+    return
+  end
+  if item.type == "folder" then
+    sidebar.toggle_folder(item.path)
+    M.render_all()
+  elseif item.type == "request" then
+    local req, err = storage.load_request_file(item.path)
+    if req then
+      state.open_tab(req)
+      M.render_all()
+      layout.focus_pane("url")
+    else
+      vim.notify("Failed to load request: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+    end
+  elseif item.type == "history" and item.entry then
+    local req = state.new_request({
+      name = item.entry.name or "History",
+      method = item.entry.method or "GET",
+      url = item.entry.url or "",
+      response = item.entry.response,
+    })
+    state.open_tab(req)
+    M.render_all()
+  end
+end
+
+function actions.sidebar_new_request()
+  local st = state.get()
+  local item = sidebar.get_selected_item()
+  local target_dir = st.collection_dir
+  if item then
+    target_dir = (item.type == "folder") and item.path or vim.fs.dirname(item.path)
+  end
+  vim.ui.input({ prompt = "New Request name: " }, function(name)
+    if not name or vim.trim(name) == "" then
+      return
+    end
+    local req, err = collections.create_request(target_dir, vim.trim(name))
+    if req then
+      refresh_tree_and_history()
+      state.open_tab(req)
+      M.render_all()
+      layout.focus_pane("url")
+    else
+      vim.notify("Create failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+    end
+  end)
+end
+
+function actions.sidebar_new_folder()
+  local st = state.get()
+  local item = sidebar.get_selected_item()
+  local target_dir = st.collection_dir
+  if item then
+    target_dir = (item.type == "folder") and item.path or vim.fs.dirname(item.path)
+  end
+  vim.ui.input({ prompt = "New Folder name: " }, function(name)
+    if not name or vim.trim(name) == "" then
+      return
+    end
+    local ok, err = collections.create_folder(target_dir, vim.trim(name))
+    if ok then
+      refresh_tree_and_history()
+      M.render_all()
+    else
+      vim.notify("Create folder failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+    end
+  end)
+end
+
+function actions.sidebar_rename()
+  local item = sidebar.get_selected_item()
+  if not item or item.type == "history" then
+    return
+  end
+  vim.ui.input({ prompt = "Rename to: ", default = item.name }, function(new_name)
+    if not new_name or vim.trim(new_name) == "" then
+      return
+    end
+    local ok, res = collections.rename_item(item.path, vim.trim(new_name))
+    if ok then
+      refresh_tree_and_history()
+      M.render_all()
+    else
+      vim.notify("Rename failed: " .. tostring(res), vim.log.levels.ERROR, { title = "Posting" })
+    end
+  end)
+end
+
+function actions.sidebar_delete()
+  local item = sidebar.get_selected_item()
+  if not item or item.type == "history" then
+    return
+  end
+  vim.ui.select({ "No", "Yes, delete " .. item.name }, { prompt = "Confirm delete?" }, function(choice)
+    if choice and choice:match("^Yes") then
+      local ok, err = collections.delete_item(item.path)
+      if ok then
+        refresh_tree_and_history()
+        M.render_all()
+      else
+        vim.notify("Delete failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+      end
+    end
+  end)
+end
+
+function actions.sidebar_duplicate()
+  local item = sidebar.get_selected_item()
+  if not item or item.type ~= "request" then
+    return
+  end
+  local new_path, err = collections.duplicate_request(item.path)
+  if new_path then
+    refresh_tree_and_history()
+    M.render_all()
+  else
+    vim.notify("Duplicate failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+  end
+end
+
+-- Request panel actions
+function actions.cycle_request_tab(delta)
+  request_ui.cycle_tab(delta)
+  M.render_all()
+end
+
+local function target_kv_list()
+  local st = state.get()
+  local req = state.active_request()
+  if st.request_tab == "headers" then
+    return req.headers
+  elseif st.request_tab == "query" then
+    return req.params
+  elseif st.request_tab == "body" and (req.body.mode == "form" or req.body.mode == "urlencoded") then
+    req.body.form = req.body.form or {}
+    return req.body.form
+  end
+  return nil
+end
+
+function actions.request_add_row()
+  local st = state.get()
+  local list = target_kv_list()
+  if not list then
+    return
+  end
+  local function prompt_val(k)
+    vim.ui.input({ prompt = "Value for " .. k .. ": " }, function(v)
+      if v == nil then
+        return
+      end
+      table.insert(list, { name = k, value = v, enabled = true })
+      state.active_request().dirty = true
+      M.render_all()
+    end)
+  end
+
+  if st.request_tab == "headers" then
+    dialogs.select_header_key(prompt_val)
+  else
+    vim.ui.input({ prompt = "Key / Name: " }, function(k)
+      if not k or k == "" then
+        return
+      end
+      prompt_val(k)
+    end)
+  end
+end
+
+function actions.request_edit_key()
+  local info = request_ui.get_cursor_row_info()
+  if not info or info.kind ~= "kv" then
+    return
+  end
+  vim.ui.input({ prompt = "Edit Key: ", default = tostring(info.item.name or "") }, function(k)
+    if k ~= nil and k ~= "" then
+      info.item.name = k
+      state.active_request().dirty = true
+      M.render_all()
+    end
+  end)
+end
+
+function actions.request_edit_value()
+  local info = request_ui.get_cursor_row_info()
+  if not info then
+    return
+  end
+  if info.kind == "kv" or info.kind == "path" then
+    vim.ui.input({ prompt = "Value for " .. tostring(info.item.name) .. ": ", default = info.item.value or "" }, function(v)
+      if v ~= nil then
+        info.item.value = v
+        state.active_request().dirty = true
+        M.render_all()
+      end
+    end)
+  end
+end
+
+function actions.request_edit_row()
+  local info = request_ui.get_cursor_row_info()
+  if not info then
+    return
+  end
+  local req = state.active_request()
+  if info.kind == "kv" then
+    vim.ui.input({ prompt = "Key: ", default = tostring(info.item.name or "") }, function(k)
+      if k == nil or k == "" then
+        return
+      end
+      info.item.name = k
+      vim.ui.input({ prompt = "Value for " .. k .. ": ", default = tostring(info.item.value or "") }, function(v)
+        if v ~= nil then
+          info.item.value = v
+          req.dirty = true
+          M.render_all()
+        end
+      end)
+    end)
+  elseif info.kind == "path" then
+    vim.ui.input({ prompt = "Value for " .. tostring(info.item.name) .. ": ", default = info.item.value or "" }, function(v)
+      if v ~= nil then
+        info.item.value = v
+        req.dirty = true
+        M.render_all()
+      end
+    end)
+  elseif info.kind == "auth" then
+    local group, field = info.field:match("^([^%.]+)%.(.+)$")
+    if group and field then
+      vim.ui.input({ prompt = info.field .. ": ", default = req.auth[group][field] or "" }, function(v)
+        if v ~= nil then
+          req.auth[group][field] = v
+          req.dirty = true
+          M.render_all()
+        end
+      end)
+    end
+  elseif info.kind == "info" then
+    vim.ui.input({ prompt = info.field .. ": ", default = req[info.field] or "" }, function(v)
+      if v ~= nil then
+        req[info.field] = v
+        req.dirty = true
+        M.render_all()
+      end
+    end)
+  elseif info.kind == "option" then
+    local k = info.key
+    if type(req.options[k]) == "boolean" then
+      req.options[k] = not req.options[k]
+      req.dirty = true
+      M.render_all()
+    else
+      vim.ui.input({ prompt = k .. ": ", default = tostring(req.options[k] or "") }, function(v)
+        if v ~= nil then
+          req.options[k] = (k == "timeout") and (tonumber(v) or 30) or v
+          req.dirty = true
+          M.render_all()
+        end
+      end)
+    end
+  end
+end
+
+function actions.request_delete_row()
+  local info = request_ui.get_cursor_row_info()
+  local list = target_kv_list()
+  if info and info.kind == "kv" and list then
+    table.remove(list, info.idx)
+    state.active_request().dirty = true
+    M.render_all()
+  end
+end
+
+function actions.request_toggle_row()
+  local info = request_ui.get_cursor_row_info()
+  if info and info.kind == "kv" then
+    info.item.enabled = (info.item.enabled == false)
+    state.active_request().dirty = true
+    M.render_all()
+  end
+end
+
+function actions.request_cycle_mode()
+  local st = state.get()
+  local req = state.active_request()
+  if st.request_tab == "body" then
+    local modes = { "none", "raw", "form", "urlencoded" }
+    local idx = 1
+    for i, m in ipairs(modes) do
+      if m == req.body.mode then
+        idx = (i % #modes) + 1
+        break
+      end
+    end
+    req.body.mode = modes[idx]
+    req.dirty = true
+    M.render_all()
+  elseif st.request_tab == "auth" then
+    local types = { "none", "bearer", "basic", "custom" }
+    local idx = 1
+    for i, t in ipairs(types) do
+      if t == req.auth.type then
+        idx = (i % #types) + 1
+        break
+      end
+    end
+    req.auth.type = types[idx]
+    req.dirty = true
+    M.render_all()
+  end
+end
+
+function actions.request_cycle_content_type()
+  local req = state.active_request()
+  if state.get().request_tab ~= "body" then
+    return
+  end
+  local cts = { "application/json", "text/plain", "application/xml", "text/html" }
+  local idx = 1
+  for i, ct in ipairs(cts) do
+    if ct == req.body.content_type then
+      idx = (i % #cts) + 1
+      break
+    end
+  end
+  req.body.content_type = cts[idx]
+  req.dirty = true
+  M.render_all()
+end
+
+-- Response panel actions
+function actions.cycle_response_tab(delta)
+  response_ui.cycle_tab(delta)
+  M.render_all()
+end
+
+function actions.response_filter()
+  local st = state.get()
+  vim.ui.input({ prompt = "jq filter (empty to clear): ", default = st.response_filter or "" }, function(f)
+    if f ~= nil then
+      st.response_filter = vim.trim(f)
+      M.render_all()
+    end
+  end)
+end
+
+function actions.response_toggle_pretty()
+  response_ui.toggle_pretty()
+end
+
+function actions.response_copy()
+  local resp = state.active_request().response
+  if not resp then
+    return
+  end
+  vim.fn.setreg("+", tostring(resp.raw_body or resp.body or ""))
+  vim.notify("Copied response body to clipboard", vim.log.levels.INFO, { title = "Posting" })
+end
+
+function actions.extract_variable()
+  local resp = state.active_request().response
+  if not resp then
+    vim.notify("No response to extract from. Send a request first.", vim.log.levels.WARN, { title = "Posting" })
+    return
+  end
+  local raw = tostring(resp.raw_body or resp.body or "")
+  local ok_dec, decoded = pcall(vim.json.decode, raw)
+  if not ok_dec or type(decoded) ~= "table" then
+    vim.notify("Response body is not JSON; cannot extract field.", vim.log.levels.WARN, { title = "Posting" })
+    return
+  end
+  vim.ui.input({ prompt = "JSON path (e.g. data.token or id): " }, function(path)
+    if not path or vim.trim(path) == "" then
+      return
+    end
+    local cur = decoded
+    for seg in vim.trim(path):gmatch("[^%.]+") do
+      local idx = tonumber(seg)
+      cur = (idx and cur[idx + 1]) or cur[seg]
+      if cur == nil then
+        break
+      end
+    end
+    if cur == nil then
+      vim.notify("Path not found in JSON: " .. path, vim.log.levels.ERROR, { title = "Posting" })
+      return
+    end
+    vim.ui.input({ prompt = "Save into session variable name: " }, function(var_name)
+      if var_name and vim.trim(var_name) ~= "" then
+        state.get().session_vars[vim.trim(var_name)] = tostring(cur)
+        M.render_all()
+        vim.notify("Saved ${" .. vim.trim(var_name) .. "}", vim.log.levels.INFO, { title = "Posting" })
+      end
+    end)
+  end)
+end
+
+-- Command Palette
+function actions.command_palette()
+  local st = state.get()
+  local cmds = {
+    { label = "Layout: side by side", run = function() st.layout = "side_by_side"; M.render_all() end },
+    { label = "Layout: stacked", run = function() st.layout = "stacked"; M.render_all() end },
+    { label = "View: toggle collection sidebar", key = "Alt+H", run = actions.toggle_sidebar },
+    { label = "View: expand/restore panel", key = "Alt+Z", run = actions.expand_panel },
+    { label = "Request: send", key = "Alt+J", run = actions.send_request },
+    { label = "Request: save (.posting.yaml)", key = "Ctrl+S", run = actions.save_request },
+    { label = "Request: new tab", key = "Ctrl+N", run = actions.new_request },
+    { label = "Request: copy as cURL", run = function()
+      local cmd = import_export.to_curl(state.active_request(), get_resolved_vars())
+      vim.fn.setreg("+", cmd)
+      vim.notify("Copied cURL command to clipboard", vim.log.levels.INFO, { title = "Posting" })
+    end },
+    { label = "Response: extract JSON variable", key = "x", run = actions.extract_variable },
+    { label = "Environment: select environment", run = function()
+      dialogs.select_environment(M.render_all)
+    end },
+    { label = "Variables: open manager", key = "Ctrl+Shift+V", run = actions.show_variables },
+    { label = "Postman: open Collection picker", run = function()
+      local ok, pm = pcall(require, "postman")
+      if ok then
+        M.close()
+        pm.run()
+      end
+    end },
+    { label = "Postman: run Request Chain", run = function()
+      local ok, pm = pcall(require, "postman")
+      if ok then
+        M.close()
+        pm.run_chain()
+      end
+    end },
+    { label = "Postman: export collection to .http", run = function()
+      local ok, pm = pcall(require, "postman")
+      if ok then
+        pm.export_to_http()
+      end
+    end },
+    { label = "Import: paste cURL command", run = function()
+      vim.ui.input({ prompt = "cURL command: " }, function(cmd)
+        if cmd and cmd ~= "" then
+          local parsed, err = import_export.parse_curl(cmd)
+          if parsed then
+            state.open_tab(state.new_request(parsed))
+            M.render_all()
+          else
+            vim.notify("cURL parse error: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+          end
+        end
+      end)
+    end },
+    { label = "Import: Postman v2.1 collection", run = function()
+      vim.ui.input({ prompt = "Postman JSON path: ", completion = "file" }, function(p)
+        if p and p ~= "" then
+          local cnt, err = import_export.import_postman_v21(p, st.collection_dir)
+          if err then
+            vim.notify("Import failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+          else
+            refresh_tree_and_history()
+            M.render_all()
+            vim.notify("Imported " .. tostring(cnt) .. " requests", vim.log.levels.INFO, { title = "Posting" })
+          end
+        end
+      end)
+    end },
+    { label = "Import: OpenAPI JSON spec", run = function()
+      vim.ui.input({ prompt = "OpenAPI JSON path: ", completion = "file" }, function(p)
+        if p and p ~= "" then
+          local cnt, err = import_export.import_openapi(p, st.collection_dir)
+          if err then
+            vim.notify("Import failed: " .. tostring(err), vim.log.levels.ERROR, { title = "Posting" })
+          else
+            refresh_tree_and_history()
+            M.render_all()
+            vim.notify("Imported " .. tostring(cnt) .. " endpoints", vim.log.levels.INFO, { title = "Posting" })
+          end
+        end
+      end)
+    end },
+    { label = "History: clear all", run = function()
+      history.clear()
+      st.history = {}
+      M.render_all()
+    end },
+    { label = "Help: keyboard shortcuts", key = "F1", run = actions.show_help },
+  }
+  palette.open(cmds)
+end
+
+-- ---------------------------------------------------------------------------
+-- Public Lifecycle
+-- ---------------------------------------------------------------------------
+
+function M.open()
+  local st = state.get()
+  if st.is_open then
+    layout.focus_pane(st.focused_pane or "url")
+    return
+  end
+
+  highlights.setup()
+  state.init()
+  history.load()
+  refresh_tree_and_history()
+  st.is_open = true
+
+  M.render_all()
+  url_bar.attach_listener()
+  url_bar.on_url_change(function(url)
+    sync_path_params(url)
+    request_ui.render()
+  end)
+  url_bar.on_curl_paste(function(curl_str)
+    local parsed = import_export.parse_curl(curl_str)
+    if parsed then
+      local req = state.active_request()
+      req.method = parsed.method or req.method
+      req.url = parsed.url or req.url
+      req.headers = parsed.headers or req.headers
+      req.body = parsed.body or req.body
+      req.dirty = true
+      sync_path_params(req.url)
+      M.render_all()
+      vim.notify("Imported cURL into active request", vim.log.levels.INFO, { title = "Posting" })
+    end
+  end)
+  request_ui.attach_body_listener()
+  keymaps.attach_all(actions)
+  layout.on_resize(M.render_all)
+  layout.setup_autocmds()
+  layout.focus_pane("url")
+  footer.render()
+end
+
+function M.close()
+  layout.close()
+end
+
+function M.toggle()
+  if state.get().is_open then
+    M.close()
+  else
+    M.open()
+  end
+end
+
+---@param opts? table
+function M.setup(opts)
+  local cfg = config.setup(opts)
+  highlights.setup()
+
+  vim.api.nvim_create_user_command("Posting", function()
+    M.open()
+  end, { desc = "Open Posting TUI HTTP Client" })
+
+  vim.api.nvim_create_user_command("PostingClose", function()
+    M.close()
+  end, { desc = "Close Posting TUI" })
+
+  vim.api.nvim_create_user_command("PostingToggle", function()
+    M.toggle()
+  end, { desc = "Toggle Posting TUI" })
+
+  if cfg.launch_keymap and type(cfg.launch_keymap) == "string" then
+    local existing = vim.fn.maparg(cfg.launch_keymap, "n", false, true)
+    if not existing or vim.tbl_isempty(existing) then
+      vim.keymap.set("n", cfg.launch_keymap, M.toggle, { desc = "Open Posting HTTP Client", silent = true })
+    end
+  end
+end
+
+return M

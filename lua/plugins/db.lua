@@ -24,11 +24,11 @@ return {
     },
     ft = sql_fts,
     keys = {
-      { "<leader>Bu", "<Cmd>DBUIToggle<CR>", desc = "Data[B]ase [U]I toggle" },
-      { "<leader>Bc", "<Cmd>DBUIAddConnection<CR>", desc = "Data[B]ase [C]onnection add" },
-      { "<leader>Bf", "<Cmd>DBUIFindBuffer<CR>", desc = "Data[B]ase [F]ind buffer" },
-      { "<leader>Br", "<Cmd>DBUIRenameBuffer<CR>", desc = "Data[B]ase [R]ename buffer" },
-      { "<leader>Bq", "<Cmd>DBUILastQueryInfo<CR>", desc = "Data[B]ase last [Q]uery info" },
+      { "<leader>bu", "<Cmd>DBUIToggle<CR>", desc = "Data[B]ase [U]I toggle" },
+      { "<leader>bc", "<Cmd>DBUIAddConnection<CR>", desc = "Data[B]ase [C]onnection add" },
+      { "<leader>bf", "<Cmd>DBUIFindBuffer<CR>", desc = "Data[B]ase [F]ind buffer" },
+      { "<leader>br", "<Cmd>DBUIRenameBuffer<CR>", desc = "Data[B]ase [R]ename buffer" },
+      { "<leader>bq", "<Cmd>DBUILastQueryInfo<CR>", desc = "Data[B]ase last [Q]uery info" },
     },
     init = function()
       vim.g.db_ui_use_nerd_fonts = 1
@@ -45,10 +45,10 @@ return {
         local opts = function(desc)
           return { buffer = buf, silent = true, desc = desc }
         end
-        vim.keymap.set("n", "<leader>Be", "<Cmd>%DB<CR>", opts("Data[B]ase [E]xecute buffer"))
-        vim.keymap.set("v", "<leader>Be", ":DB<CR>", opts("Data[B]ase [E]xecute selection"))
-        vim.keymap.set("n", "<leader>Bs", "<Plug>(DBUI_SaveQuery)", opts("Data[B]ase [S]ave query"))
-        vim.keymap.set("n", "<leader>Bp", "<Plug>(DBUI_EditBindParameters)", opts("Data[B]ase bind [P]arameters"))
+        vim.keymap.set("n", "<leader>be", "<Cmd>%DB<CR>", opts("Data[B]ase [E]xecute buffer"))
+        vim.keymap.set("v", "<leader>be", ":DB<CR>", opts("Data[B]ase [E]xecute selection"))
+        vim.keymap.set("n", "<leader>bs", "<Plug>(DBUI_SaveQuery)", opts("Data[B]ase [S]ave query"))
+        vim.keymap.set("n", "<leader>bp", "<Plug>(DBUI_EditBindParameters)", opts("Data[B]ase bind [P]arameters"))
       end
 
       vim.api.nvim_create_autocmd("FileType", {

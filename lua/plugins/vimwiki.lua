@@ -212,6 +212,48 @@ local function new_todo_item()
   vim.cmd("startinsert!")
 end
 
+local binary_exts = {
+  pdf = true, png = true, jpg = true, jpeg = true, gif = true, webp = true,
+  svg = true, bmp = true, ico = true, mp3 = true, mp4 = true, mkv = true,
+  webm = true, wav = true, zip = true, tar = true, gz = true, bz2 = true,
+  xz = true, ["7z"] = true, rar = true, docx = true, xlsx = true, pptx = true,
+  odt = true, ods = true, odp = true,
+}
+
+-- Open file:/local: text links inside the current Neovim session instead of
+-- delegating to xdg-open (which otherwise spawns an external editor).
+local function handle_vimwiki_link(url)
+  if type(url) ~= "string" then
+    return 0
+  end
+  local path = url:match("^file://(.+)$") or url:match("^file:(.+)$") or url:match("^local:(.+)$")
+  if not path or path == "" then
+    return 0
+  end
+
+  path = vim.fn.expand(path)
+  if not path:match("^/") then
+    local base_dir = vim.fn.expand("%:p:h")
+    if base_dir ~= "" then
+      path = vim.fs.normalize(base_dir .. "/" .. path)
+    end
+  else
+    path = vim.fs.normalize(path)
+  end
+
+  if vim.fn.isdirectory(path) == 1 then
+    return 0
+  end
+
+  local ext = path:match("%.([^./]+)$")
+  if ext and binary_exts[ext:lower()] then
+    return 0
+  end
+
+  vim.cmd.edit(vim.fn.fnameescape(path))
+  return 1
+end
+
 return {
   "vimwiki/vimwiki",
   event = {
@@ -254,6 +296,13 @@ return {
     vim.g.vimwiki_global = 0
   end,
   config = function()
+    _G.vimwiki_open_file_link = handle_vimwiki_link
+    vim.cmd([[
+      function! VimwikiLinkHandler(url) abort
+        return v:lua.vimwiki_open_file_link(a:url)
+      endfunction
+    ]])
+
     vim.api.nvim_create_user_command("VimwikiGitPush", function(o) wiki_git_push(o.args) end, { nargs = "?", desc = "Push VimWiki notes" })
     vim.api.nvim_create_user_command("VimwikiGitPull", wiki_git_pull, { desc = "Pull VimWiki notes" })
     vim.api.nvim_create_user_command("VimwikiGitStatus", wiki_git_status, { desc = "VimWiki git status" })

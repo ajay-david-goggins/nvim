@@ -129,3 +129,16 @@ vim.api.nvim_create_autocmd({ "FocusGained", "TermClose", "TermLeave" }, {
     end
   end,
 })
+
+-- 5. Terminal buffer ergonomics: buffer-local timeoutlen and clean UI
+vim.api.nvim_create_autocmd("TermOpen", {
+  group = augroup("CoreTerminalConfig", { clear = true }),
+  callback = function()
+    -- Relax timeoutlen inside terminal buffers so <Esc><Esc> has comfortable timing
+    -- while keeping global opt.timeoutlen = 100 for snappy normal-mode editing
+    vim.opt_local.timeoutlen = 350
+    vim.opt_local.number = false
+    vim.opt_local.relativenumber = false
+    vim.opt_local.signcolumn = "no"
+  end,
+})

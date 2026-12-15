@@ -88,7 +88,48 @@ return {
       return root.find_python(root.project_root(0))
     end
 
+    local function resolve_bench_root()
+      return root.find_bench_root() or vim.fn.expand("~/.calone/fcalone")
+    end
+
     dap.configurations.python = {
+      {
+        type = "python",
+        request = "attach",
+        name = "Attach to FastAPI (Port 5679)",
+        connect = { host = "127.0.0.1", port = 5679 },
+        justMyCode = false,
+        subProcess = true,
+      },
+      {
+        type = "python",
+        request = "attach",
+        name = "Attach to Frappe (Port 5678)",
+        connect = { host = "127.0.0.1", port = 5678 },
+        justMyCode = false,
+        subProcess = true,
+        pathMappings = function()
+          local bench = resolve_bench_root()
+          return {
+            { localRoot = bench, remoteRoot = bench },
+          }
+        end,
+      },
+      {
+        type = "python",
+        request = "launch",
+        name = "FastAPI: Calone AI Service (Port 8001)",
+        module = "uvicorn",
+        args = { "main:app", "--host", "0.0.0.0", "--port", "8001" },
+        pythonPath = function()
+          local ai_dir = vim.fn.expand("~/.calone/Calone-AI-Service")
+          if vim.fn.isdirectory(ai_dir) == 1 then
+            return root.find_python(ai_dir)
+          end
+          return python_for_workspace()
+        end,
+        console = "integratedTerminal",
+      },
       {
         type = "python",
         request = "launch",
@@ -120,7 +161,7 @@ return {
       {
         type = "python",
         request = "launch",
-        name = "Uvicorn / ASGI app (port 8000)",
+        name = "Uvicorn / ASGI app (interactive)",
         module = "uvicorn",
         args = function()
           local app = vim.fn.input("ASGI target [main:app]: ", "main:app")
@@ -133,13 +174,14 @@ return {
       {
         type = "python",
         request = "attach",
-        name = "Attach to remote debugpy (prompt port)",
+        name = "Attach to remote debugpy (prompt host & port)",
         connect = function()
           local host = vim.fn.input("Host [127.0.0.1]: ", "127.0.0.1")
           local port = tonumber(vim.fn.input("Port [5678]: ", "5678")) or 5678
           return { host = host, port = port }
         end,
         justMyCode = false,
+        subProcess = true,
         pathMappings = {
           { localRoot = "${workspaceFolder}", remoteRoot = "${workspaceFolder}" },
         },

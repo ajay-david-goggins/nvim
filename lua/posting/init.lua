@@ -64,6 +64,7 @@ function M.render_all()
     response = " Response ",
   }
   layout.sync_windows(titles)
+  keymaps.attach_all(actions)
   header.render()
   tabs.render()
   sidebar.render()
@@ -95,6 +96,7 @@ end
 local req_seq = 0
 
 function actions.send_request()
+  url_bar.sync_from_buf()
   local req = state.active_request()
   if req.in_flight_id then
     vim.notify("Request already in flight. Press Esc to cancel.", vim.log.levels.WARN, { title = "Posting" })
@@ -140,6 +142,7 @@ function actions.cancel_request()
 end
 
 function actions.save_request()
+  url_bar.sync_from_buf()
   local st = state.get()
   local req = state.active_request()
   if not req.file_path or req.file_path == "" then
@@ -239,6 +242,7 @@ function actions.expand_panel()
 end
 
 function actions.select_method()
+  url_bar.sync_from_buf()
   dialogs.select_method(function(method)
     local req = state.active_request()
     req.method = method
@@ -348,6 +352,14 @@ function actions.sidebar_toggle_tab()
   M.render_all()
 end
 
+function actions.sidebar_set_tab(tab_name)
+  local st = state.get()
+  if tab_name == "requests" or tab_name == "history" then
+    st.sidebar_tab = tab_name
+    M.render_all()
+  end
+end
+
 function actions.sidebar_open()
   local item = sidebar.get_selected_item()
   if not item then
@@ -377,19 +389,63 @@ function actions.sidebar_open()
   end
 end
 
-function actions.sidebar_new_request()
-  local st = state.get()
+function actions.sidebar_expand()
   local item = sidebar.get_selected_item()
-  local target_dir = st.collection_dir
-  if item then
-    target_dir = (item.type == "folder") and item.path or vim.fs.dirname(item.path)
+  if not item then
+    return
   end
+  if item.type == "folder" then
+    if not sidebar.is_expanded(item.path) then
+      sidebar.set_expanded(item.path, true)
+      M.render_all()
+    end
+  else
+    actions.sidebar_open()
+  end
+end
+
+function actions.sidebar_collapse()
+  local item = sidebar.get_selected_item()
+  if not item then
+    return
+  end
+  if item.type == "folder" and sidebar.is_expanded(item.path) then
+    sidebar.set_expanded(item.path, false)
+    M.render_all()
+  elseif item.path then
+    local parent = vim.fs.dirname(item.path)
+    local st = state.get()
+    if parent and parent ~= "" and parent ~= st.collection_dir then
+      sidebar.set_expanded(parent, false)
+      M.render_all()
+    end
+  end
+end
+
+local function resolve_sidebar_target_dir()
+  local st = state.get()
+  if st.sidebar_tab ~= "requests" then
+    st.sidebar_tab = "requests"
+    return st.collection_dir
+  end
+  local item = sidebar.get_selected_item()
+  if item and item.type == "folder" and item.path then
+    return item.path
+  elseif item and item.type == "request" and item.path then
+    return vim.fs.dirname(item.path)
+  end
+  return st.collection_dir
+end
+
+function actions.sidebar_new_request()
+  local target_dir = resolve_sidebar_target_dir()
   vim.ui.input({ prompt = "New Request name: " }, function(name)
     if not name or vim.trim(name) == "" then
       return
     end
     local req, err = collections.create_request(target_dir, vim.trim(name))
     if req then
+      sidebar.set_expanded(target_dir, true)
       refresh_tree_and_history()
       state.open_tab(req)
       M.render_all()
@@ -401,18 +457,16 @@ function actions.sidebar_new_request()
 end
 
 function actions.sidebar_new_folder()
-  local st = state.get()
-  local item = sidebar.get_selected_item()
-  local target_dir = st.collection_dir
-  if item then
-    target_dir = (item.type == "folder") and item.path or vim.fs.dirname(item.path)
-  end
+  local target_dir = resolve_sidebar_target_dir()
   vim.ui.input({ prompt = "New Folder name: " }, function(name)
     if not name or vim.trim(name) == "" then
       return
     end
-    local ok, err = collections.create_folder(target_dir, vim.trim(name))
+    local trimmed = vim.trim(name)
+    local ok, err = collections.create_folder(target_dir, trimmed)
     if ok then
+      sidebar.set_expanded(target_dir, true)
+      sidebar.set_expanded(vim.fs.joinpath(target_dir, trimmed), true)
       refresh_tree_and_history()
       M.render_all()
     else
@@ -442,13 +496,35 @@ end
 
 function actions.sidebar_delete()
   local item = sidebar.get_selected_item()
-  if not item or item.type == "history" then
+  if not item then
+    return
+  end
+  if item.type == "history" and item.entry then
+    local label = item.entry.name or item.entry.url or "history entry"
+    vim.ui.select({ "No", "Yes, delete " .. label }, { prompt = "Delete history entry?" }, function(choice)
+      if choice and choice:match("^Yes") then
+        history.remove(item.entry.id)
+        refresh_tree_and_history()
+        M.render_all()
+      end
+    end)
     return
   end
   vim.ui.select({ "No", "Yes, delete " .. item.name }, { prompt = "Confirm delete?" }, function(choice)
     if choice and choice:match("^Yes") then
       local ok, err = collections.delete_item(item.path)
       if ok then
+        local st = state.get()
+        local prefix = item.path .. "/"
+        for i = #(st.tabs or {}), 1, -1 do
+          local fp = st.tabs[i].file_path
+          if fp and (fp == item.path or fp:sub(1, #prefix) == prefix) then
+            state.close_tab(i)
+          end
+        end
+        if item.type == "folder" then
+          sidebar.set_expanded(item.path, nil)
+        end
         refresh_tree_and_history()
         M.render_all()
       else
@@ -456,6 +532,49 @@ function actions.sidebar_delete()
       end
     end
   end)
+end
+
+function actions.open_collection_folder(dir_arg)
+  local st = state.get()
+  local function apply_dir(dir)
+    if not dir or vim.trim(dir) == "" then
+      return
+    end
+    local expanded = vim.fn.expand(vim.trim(dir))
+    vim.fn.mkdir(expanded, "p")
+    st.collection_dir = expanded
+    st.sidebar_tab = "requests"
+    refresh_tree_and_history()
+    M.render_all()
+    vim.notify("Opened collection: " .. expanded, vim.log.levels.INFO, { title = "Posting" })
+  end
+
+  if dir_arg and vim.trim(dir_arg) ~= "" then
+    apply_dir(dir_arg)
+    return
+  end
+
+  vim.ui.input({ prompt = "Open collection folder: ", default = st.collection_dir, completion = "dir" }, apply_dir)
+end
+
+function actions.focus_sidebar()
+  local st = state.get()
+  if not st.show_sidebar then
+    st.show_sidebar = true
+    M.render_all()
+  end
+  layout.focus_pane("sidebar")
+  footer.render()
+end
+
+function actions.focus_request()
+  layout.focus_pane("request")
+  footer.render()
+end
+
+function actions.focus_response()
+  layout.focus_pane("response")
+  footer.render()
 end
 
 function actions.sidebar_duplicate()
@@ -903,18 +1022,8 @@ function actions.command_palette()
       vim.keymap.set("n", "<Esc>", save_close, { buffer = buf, silent = true, nowait = true })
     end },
     { label = "Variables: open manager", key = "Alt+V", run = actions.show_variables },
-    { label = "Collection: switch / open folder", run = function()
-      vim.ui.input({ prompt = "Collection folder path: ", default = st.collection_dir, completion = "dir" }, function(dir)
-        if not dir or vim.trim(dir) == "" then
-          return
-        end
-        local expanded = vim.fn.expand(vim.trim(dir))
-        vim.fn.mkdir(expanded, "p")
-        st.collection_dir = expanded
-        refresh_tree_and_history()
-        M.render_all()
-        vim.notify("Switched collection: " .. expanded, vim.log.levels.INFO, { title = "Posting" })
-      end)
+    { label = "Collection: switch / open folder", key = "gF / <leader>pf", run = function()
+      actions.open_collection_folder()
     end },
     { label = "Collection: export to Postman v2.1 JSON", run = function()
       vim.ui.input({ prompt = "Export Postman JSON path: ", default = "collection.postman_collection.json", completion = "file" }, function(p)
@@ -995,9 +1104,19 @@ end
 -- Public Lifecycle
 -- ---------------------------------------------------------------------------
 
-function M.open()
+function M.open(dir_arg)
   local st = state.get()
+  if dir_arg and vim.trim(dir_arg) ~= "" then
+    local expanded = vim.fn.expand(vim.trim(dir_arg))
+    vim.fn.mkdir(expanded, "p")
+    st.collection_dir = expanded
+    st.sidebar_tab = "requests"
+  end
   if st.is_open then
+    if dir_arg and vim.trim(dir_arg) ~= "" then
+      refresh_tree_and_history()
+      M.render_all()
+    end
     layout.focus_pane(st.focused_pane or "url")
     return
   end
@@ -1072,9 +1191,9 @@ function M.setup(opts)
   local cfg = config.setup(opts)
   highlights.setup()
 
-  vim.api.nvim_create_user_command("Posting", function()
-    M.open()
-  end, { desc = "Open Posting TUI HTTP Client" })
+  vim.api.nvim_create_user_command("Posting", function(opts)
+    M.open(opts.args ~= "" and opts.args or nil)
+  end, { nargs = "?", complete = "dir", desc = "Open Posting TUI HTTP Client (optional collection folder)" })
 
   vim.api.nvim_create_user_command("PostingClose", function()
     M.close()

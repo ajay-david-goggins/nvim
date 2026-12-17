@@ -7,19 +7,24 @@ local map = vim.keymap.set
 -- Search & Terminal
 map("n", "<Esc>", "<Cmd>nohlsearch<CR>", { silent = true, desc = "Clear search highlights" })
 map("t", "<Esc><Esc>", "<C-\\><C-n>", { silent = true, desc = "Exit terminal mode" })
+map("t", "<C-[><C-[>", "<C-\\><C-n>", { silent = true, desc = "Exit terminal mode" })
+map("t", "<C-[><Esc>", "<C-\\><C-n>", { silent = true, desc = "Exit terminal mode" })
+map("t", "<Esc><C-[>", "<C-\\><C-n>", { silent = true, desc = "Exit terminal mode" })
 map("t", "<C-q>", "<C-\\><C-n>", { silent = true, desc = "Exit terminal mode (safe, no Esc signal to tasks)" })
 
 -- Window Navigation (Normal & Terminal)
-map("n", "<C-h>", "<C-w><C-h>", { silent = true, desc = "Focus left window" })
-map("n", "<C-j>", "<C-w><C-j>", { silent = true, desc = "Focus lower window" })
-map("n", "<C-k>", "<C-w><C-k>", { silent = true, desc = "Focus upper window" })
-map("n", "<C-l>", "<C-w><C-l>", { silent = true, desc = "Focus right window" })
-
--- Window Navigation from Terminal mode using standard <C-w> prefix (avoids hijacking C-h/C-j from agy/REPLs)
-map("t", "<C-w>h", "<Cmd>wincmd h<CR>", { silent = true, desc = "Focus left window from terminal" })
-map("t", "<C-w>j", "<Cmd>wincmd j<CR>", { silent = true, desc = "Focus lower window from terminal" })
-map("t", "<C-w>k", "<Cmd>wincmd k<CR>", { silent = true, desc = "Focus upper window from terminal" })
-map("t", "<C-w>l", "<Cmd>wincmd l<CR>", { silent = true, desc = "Focus right window from terminal" })
+local win_dirs = {
+  { key = "h", dir = "left" },
+  { key = "j", dir = "lower" },
+  { key = "k", dir = "upper" },
+  { key = "l", dir = "right" },
+}
+for _, w in ipairs(win_dirs) do
+  map("n", "<C-" .. w.key .. ">", "<C-w><C-" .. w.key .. ">", { silent = true, desc = "Focus " .. w.dir .. " window" })
+  -- Use standard <C-w> prefix in Terminal mode to avoid hijacking <C-h>/<C-j> from agy/REPLs
+  map("t", "<C-w>" .. w.key, "<Cmd>wincmd " .. w.key .. "<CR>", { silent = true, desc = "Focus " .. w.dir .. " window from terminal" })
+  map("t", "<C-w><C-" .. w.key .. ">", "<Cmd>wincmd " .. w.key .. "<CR>", { silent = true, desc = "Focus " .. w.dir .. " window from terminal" })
+end
 
 -- Window Splits, Zoom & Resize
 map("n", "<leader>wv", "<Cmd>vsplit<CR>", { silent = true, desc = "[W]indow split [V]ertically" })

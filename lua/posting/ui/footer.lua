@@ -12,23 +12,22 @@ local ns = vim.api.nvim_create_namespace("posting_footer")
 
 local CONTEXT_HINTS = {
   sidebar = {
-    { "M-o", "Jump" },
-    { "M-h", "Hide" },
-    { "Tab", "Req/Hist" },
-    { "Enter", "Open" },
+    { "gs/gh", "Col/Hist" },
+    { "Tab/H/L", "Req/Hist" },
+    { "l/h/CR", "Open" },
     { "a/A", "New" },
     { "r/d", "Ren/Del" },
     { "M-p", "Palette" },
-    { "F1", "Help" },
+    { "?", "Help" },
   },
   url = {
-    { "M-o", "Jump" },
-    { "M-j", "Send" },
+    { "gs/gh", "Col/Hist" },
+    { "go", "Jump" },
+    { "F5", "Send" },
     { "M-t", "Method" },
     { "M-s", "Save" },
-    { "M-h", "Sidebar" },
     { "M-p", "Palette" },
-    { "F1", "Help" },
+    { "?", "Help" },
   },
   request = {
     { "M-o", "Jump" },

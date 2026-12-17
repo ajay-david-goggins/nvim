@@ -82,7 +82,9 @@ function M.init()
   local cfg = config.get()
   state.layout = cfg.layout or "stacked"
   state.show_sidebar = cfg.show_sidebar ~= false
-  state.collection_dir = config.resolve_collection_dir()
+  if not state.collection_dir or state.collection_dir == "" then
+    state.collection_dir = config.resolve_collection_dir()
+  end
   if #state.tabs == 0 then
     table.insert(state.tabs, M.new_request())
     state.active_tab_idx = 1

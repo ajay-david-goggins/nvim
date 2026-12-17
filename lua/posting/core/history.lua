@@ -298,6 +298,25 @@ function M.list()
   return entries
 end
 
+--- Remove a single history entry by id and persist.
+---@param id string
+---@return boolean
+function M.remove(id)
+  if not loaded then
+    M.load()
+  end
+  if not id then
+    return false
+  end
+  for i, e in ipairs(entries) do
+    if e.id == id then
+      table.remove(entries, i)
+      return save_to_disk()
+    end
+  end
+  return false
+end
+
 --- Clear all history entries in memory and on disk.
 ---@return boolean
 function M.clear()

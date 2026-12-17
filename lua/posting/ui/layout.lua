@@ -295,21 +295,93 @@ function M.focus_pane(pane)
   M.update_focus_borders()
 end
 
-local DIR_TO_PANE = {
-  h = "sidebar",
-  l = "url",
-  j = "response",
-  k = "request",
-}
+local INTERACTIVE_PANES = { "sidebar", "url", "request", "response" }
+
+local function win_rect(winid)
+  local ok_pos, pos = pcall(vim.api.nvim_win_get_position, winid)
+  if not ok_pos then
+    return nil
+  end
+  local w = vim.api.nvim_win_get_width(winid)
+  local h = vim.api.nvim_win_get_height(winid)
+  return {
+    row = pos[1],
+    col = pos[2],
+    w = w,
+    h = h,
+    cx = pos[2] + w * 0.5,
+    cy = pos[1] + h * 0.5,
+  }
+end
 
 ---@param dir string "h" | "j" | "k" | "l"
 function M.navigate_panel(dir)
-  local target = DIR_TO_PANE[dir]
-  if not target then
+  if dir ~= "h" and dir ~= "j" and dir ~= "k" and dir ~= "l" then
     return
   end
-  if valid_win(wins[target]) then
-    M.focus_pane(target)
+
+  local cur_win = vim.api.nvim_get_current_win()
+  local cur_pane = state.get().focused_pane
+  for _, name in ipairs(INTERACTIVE_PANES) do
+    if wins[name] == cur_win then
+      cur_pane = name
+      break
+    end
+  end
+
+  local origin_win = valid_win(wins[cur_pane]) and wins[cur_pane] or cur_win
+  local origin = win_rect(origin_win)
+  if not origin then
+    return
+  end
+
+  local best_pane = nil
+  local best_primary = math.huge
+  local best_secondary = math.huge
+
+  for _, name in ipairs(INTERACTIVE_PANES) do
+    if name ~= cur_pane and valid_win(wins[name]) then
+      local r = win_rect(wins[name])
+      if r then
+        local match = false
+        local primary = math.huge
+        local secondary = math.huge
+
+        local horiz_overlap = r.col < (origin.col + origin.w) and (r.col + r.w) > origin.col
+        local vert_overlap = r.row < (origin.row + origin.h) and (r.row + r.h) > origin.row
+
+        if dir == "h" and vert_overlap and r.col < origin.col and r.cx < origin.cx then
+          match = true
+          primary = origin.col - (r.col + r.w)
+          secondary = math.abs(r.cy - origin.cy)
+        elseif dir == "l" and vert_overlap and r.col > origin.col and r.cx > origin.cx then
+          match = true
+          primary = r.col - (origin.col + origin.w)
+          secondary = math.abs(r.cy - origin.cy)
+        elseif dir == "k" and horiz_overlap and r.row < origin.row and r.cy < origin.cy then
+          match = true
+          primary = origin.row - (r.row + r.h)
+          secondary = math.abs(r.cx - origin.cx)
+        elseif dir == "j" and horiz_overlap and r.row > origin.row and r.cy > origin.cy then
+          match = true
+          primary = r.row - (origin.row + origin.h)
+          secondary = math.abs(r.cx - origin.cx)
+        end
+
+        if match then
+          primary = math.max(0, primary)
+          if primary < best_primary or (primary == best_primary and secondary < best_secondary) then
+            best_primary = primary
+            best_secondary = secondary
+            best_pane = name
+          end
+        end
+      end
+    end
+  end
+
+  if best_pane then
+    M.focus_pane(best_pane)
   end
 end
 

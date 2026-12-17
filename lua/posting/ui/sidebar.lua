@@ -27,6 +27,14 @@ function M.toggle_folder(path)
   expanded_dirs[path] = not M.is_expanded(path)
 end
 
+---@param path string
+---@param expanded boolean|nil
+function M.set_expanded(path, expanded)
+  if path and path ~= "" then
+    expanded_dirs[path] = expanded
+  end
+end
+
 ---@return table<string, boolean>
 function M.get_expanded_map()
   return expanded_dirs

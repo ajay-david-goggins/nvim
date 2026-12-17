@@ -24,37 +24,42 @@ function M.on_url_change(cb)
   on_url_change_cb = cb
 end
 
-function M.attach_listener()
+--- Synchronously read the URL buffer into the active request's `url`.
+function M.sync_from_buf()
   local bufnr = layout.get_buf("url")
-  if not bufnr or vim.b[bufnr].posting_attached then
+  if syncing or not state.get().is_open or not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
     return
   end
-  vim.b[bufnr].posting_attached = true
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local text = vim.trim(table.concat(lines, " "))
+  if text:match("^curl%s+") and on_curl_paste_cb then
+    on_curl_paste_cb(text)
+    return
+  end
+  local req = state.active_request()
+  if req.url ~= text then
+    req.url = text
+    req.dirty = true
+    M.render_decorations()
+    if on_url_change_cb then
+      on_url_change_cb(text)
+    end
+  end
+end
+
+function M.attach_listener()
+  local bufnr = layout.get_buf("url")
+  if not bufnr or vim.b[bufnr].posting_url_attached then
+    return
+  end
+  vim.b[bufnr].posting_url_attached = true
   vim.api.nvim_buf_attach(bufnr, false, {
     on_lines = function()
       if syncing or not state.get().is_open then
         return
       end
       vim.schedule(function()
-        if syncing or not vim.api.nvim_buf_is_valid(bufnr) then
-          return
-        end
-        local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-        local text = vim.trim(table.concat(lines, " "))
-        -- Detect pasted cURL command
-        if text:match("^curl%s+") and on_curl_paste_cb then
-          on_curl_paste_cb(text)
-          return
-        end
-        local req = state.active_request()
-        if req.url ~= text then
-          req.url = text
-          req.dirty = true
-          M.render_decorations()
-          if on_url_change_cb then
-            on_url_change_cb(text)
-          end
-        end
+        M.sync_from_buf()
       end)
     end,
   })

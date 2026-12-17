@@ -38,7 +38,7 @@ map("n", "<A-J>", "<Cmd>resize +2<CR>", { silent = true, desc = "Increase window
 map("n", "<A-K>", "<Cmd>resize -2<CR>", { silent = true, desc = "Decrease window height" })
 
 -- Quit (<leader>qq / <leader>qa avoids prefix delay on <leader>q)
-map("n", "<leader>qq", "<Cmd>q<CR>", { silent = true, desc = "[Q]uit current window" })
+map("n", "<leader>q<leader>", "<Cmd>q<CR>", { silent = true, desc = "[Q]uit current window" })
 map("n", "<leader>qa", "<Cmd>qa<CR>", { silent = true, desc = "[Q]uit [A]ll windows" })
 
 -- Line Movement & Indentation
